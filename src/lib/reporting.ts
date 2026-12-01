@@ -1,4 +1,51 @@
-import type { CampaignRow, DateWindow, Platform, SourceResult } from './providers/types.ts';
+import {
+  PLATFORMS, isPlatform, type CampaignRow, type DateWindow, type Fetcher, type Platform, type SourceResult,
+} from './providers/types.ts';
+
+/**
+ * External fetches one /api/campaigns.json invocation may make, Google, Meta and
+ * X together. Workers Free allows 50 subrequests per invocation; the outer Access
+ * gate may spend one on its JWKS before routing (a fresh key set per request, so
+ * at most one fetch), which leaves 49 for providers. D1 binding calls are not
+ * counted here.
+ */
+export const REPORT_FETCH_LIMIT = 49;
+
+/** A provider fetch refused by the report's fetch budget; it never reached the network. */
+export class FetchBudgetExceeded extends Error {
+  constructor() {
+    super('Report fetch limit reached.');
+    this.name = 'FetchBudgetExceeded';
+  }
+}
+
+/** A Fetcher drawing on a FetchBudget; after close() it refuses every call. */
+export interface FetchLease { readonly fetcher: Fetcher; close(): void }
+/** Request-local: build one per report invocation and never keep it afterwards. */
+export interface FetchBudget { remaining(): number; lease(): FetchLease }
+
+/**
+ * Counts each call when it is made (before any response). A call beyond the
+ * limit, or through a closed lease, rejects with FetchBudgetExceeded without
+ * calling `fetcher`, so providers fail the way a failed request does.
+ */
+export function fetchBudget(fetcher: Fetcher, limit = REPORT_FETCH_LIMIT): FetchBudget {
+  let remaining = limit;
+  return {
+    remaining: () => remaining,
+    lease() {
+      let open = true;
+      return {
+        fetcher: (input, init) => {
+          if (!open || remaining <= 0) return Promise.reject(new FetchBudgetExceeded());
+          remaining--;
+          return fetcher(input, init);
+        },
+        close: () => { open = false; },
+      };
+    },
+  };
+}
 
 /** The project/account filter as requested (ids are format-checked, not yet resolved). */
 export interface ScopeRequest {
@@ -23,6 +70,8 @@ export interface ReportScope {
 export interface ReportSources {
   readonly google: (window: DateWindow, scope: ReportScope | null) => Promise<SourceResult>;
   readonly meta: (window: DateWindow, scope: ReportScope | null) => Promise<SourceResult>;
+  /** Called only after Google and Meta have settled, so it can be given what they left of a shared fetch budget. */
+  readonly x?: (window: DateWindow, scope: ReportScope | null) => Promise<SourceResult>;
   readonly scope?: (request: ScopeRequest) => Promise<ReportScope>;
   /**
    * Reporting time zones of the accounts a report would query (the scope's, or
@@ -166,8 +215,8 @@ function parseFilters(params: URLSearchParams, now: Date): Filters {
   if (!accounts.every(id => ID.test(id))) throw new ReportInputError('account must be an account ID.');
   if (new Set(accounts).size !== accounts.length) throw new ReportInputError('account must not repeat an ID.');
   const platform = params.get('platform');
-  if (platform !== null && platform !== 'google' && platform !== 'meta') {
-    throw new ReportInputError('platform must be google or meta.');
+  if (platform !== null && !isPlatform(platform)) {
+    throw new ReportInputError('platform must be google, meta or x.');
   }
   // Validated here; a default window is resolved again once the accounts' time zones are known.
   const { start, end } = parseWindow(params.get('start'), params.get('end'), now, [], params.get('days'));
@@ -179,15 +228,21 @@ function summarize(rows: CampaignRow[], platforms: Platform[]) {
   const spend = new Map<string, number>();
   let impressions = 0;
   let clicks = 0;
-  const platformConversions: Record<Platform, number | null> = { google: null, meta: null };
-  for (const platform of platforms) platformConversions[platform] = 0;
+  const platformConversions: Record<'google' | 'meta', number | null> & { x?: null } = { google: null, meta: null };
+  for (const platform of platforms) {
+    if (platform !== 'x') platformConversions[platform] = 0;
+    else platformConversions.x = null;
+  }
   for (const row of rows) {
     impressions += row.impressions;
     clicks += row.clicks;
-    platformConversions[row.platform] = (platformConversions[row.platform] ?? 0) + row.platformConversions;
+    const conversions = row.platformConversions;
+    if (row.platform !== 'x' && conversions !== null) {
+      platformConversions[row.platform] = (platformConversions[row.platform] ?? 0) + conversions;
+    }
     const amount = (spend.get(row.currency) ?? 0) + row.spendMinor;
     if (!Number.isSafeInteger(impressions) || !Number.isSafeInteger(clicks)
-      || !Number.isSafeInteger(amount) || !Number.isFinite(platformConversions[row.platform])) {
+      || !Number.isSafeInteger(amount) || !Number.isFinite(platformConversions[row.platform] ?? 0)) {
       throw new Error('Reporting total out of range.');
     }
     spend.set(row.currency, amount);
@@ -208,8 +263,8 @@ export async function reportCampaigns(params: URLSearchParams, loaders: ReportSo
     scope = await loaders.scope({ project: filters.project ?? null, accounts: filters.accounts });
   }
   // A scope reports only the platforms of its accounts: others are not contacted at all.
-  const platforms = (filters.platform ? [filters.platform] : ['google', 'meta'] as Platform[])
-    .filter(platform => !scope || scope.platforms.has(platform));
+  const platforms = (filters.platform ? [filters.platform] : PLATFORMS)
+    .filter(platform => loaders[platform] && (!scope || scope.platforms.has(platform)));
   // The accounts' reporting time zones: a default window ends on the last day that is
   // complete in all of them, and a window reaching a later day is flagged incomplete.
   // Unknown (no lookup, or it failed): [] → the conservative UTC−12 rule in reportingToday.
@@ -227,13 +282,20 @@ export async function reportCampaigns(params: URLSearchParams, loaders: ReportSo
   const window = { start: filters.start, end: filters.end };
   const includesToday = includesUnfinishedDay(window, now, timeZones);
   // Input is validated above, before any credential lookup or provider request.
-  const results = await Promise.all(platforms.map(async (platform): Promise<SourceResult> => {
+  const load = async (platform: Platform): Promise<SourceResult> => {
     try {
-      return await loaders[platform](window, scope);
+      return await loaders[platform]!(window, scope);
     } catch {
       return { platform, status: 'unavailable', campaigns: null };
     }
-  }));
+  };
+  // Google and Meta run in parallel; X starts only once both have settled, so it
+  // never competes with them for the report's fetch budget. X is last in PLATFORMS.
+  const loaded = await Promise.all(platforms.filter(platform => platform !== 'x').map(load));
+  if (platforms.includes('x')) loaded.push(await load('x'));
+  // Keep an unconnected X integration quiet in mixed reports.
+  const results = loaded.filter(result => result.platform !== 'x' || filters.platform === 'x'
+    || result.status !== 'not_configured' || result.detail);
   // Additive fields (detail, accounts) appear only when a source provides them.
   const sources = results.map(result => ({
     platform: result.platform,
@@ -255,7 +317,8 @@ export async function reportCampaigns(params: URLSearchParams, loaders: ReportSo
     // includesToday: the window reaches a day not yet over in some account's time zone (its figures are still growing).
     source: 'live', status, complete, filters, includesToday, sources, campaigns,
     totals: complete ? summarize(campaigns ?? [], available.map(result => result.platform)) : null,
-    conversionNote: 'Platform-reported conversions, not paid subscriptions or deduplicated customers. Google uses metrics.conversions; Meta uses the configured exact action type (Sources → Meta Ads). Dates use each ad account reporting timezone.',
+    conversionNote: 'Platform-reported conversions, not paid subscriptions or deduplicated customers. Google uses metrics.conversions; Meta uses the configured exact action type (Sources → Meta Ads). Dates use each ad account reporting timezone.'
+      + (results.some(result => result.platform === 'x') ? ' X Ads conversions are unavailable.' : ''),
   };
 }
 

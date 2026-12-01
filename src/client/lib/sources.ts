@@ -1,3 +1,5 @@
+import type { Platform } from './report.ts';
+
 // Client view of the Sources API (contract: docs/dev.md). Same-origin requests
 // only: the Access cookie travels automatically and the browser sends Origin
 // on every POST, which the server checks. No token ever reaches this code.
@@ -37,6 +39,7 @@ export interface PendingSwitch {
 
 export interface SourcesSummary {
   workspace: { name: string; role: Role } | null;
+  x: XSource;
   /** available: this instance has a usable Google OAuth client (deployment env or setup wizard). */
   google: {
     available: boolean;
@@ -380,3 +383,23 @@ export function initialStep(setup: GoogleSetup, error: SetupError | undefined): 
   const done = completedSteps(setup);
   return SETUP_STEPS.find(step => !done[step]) ?? 'connect';
 }
+
+export interface XSource {
+  available: boolean;
+  connection: { accountsDiscoveredAt: string | null; eligibleAccounts: number; selectedAccounts: number } | null;
+}
+
+export interface XAccountList extends XSource {
+  role: Role | null;
+  maxSelected: number;
+  accounts: {
+    id: string; name: string | null; timeZone: string | null; eligible: boolean; selected: boolean; stale: boolean;
+  }[];
+}
+
+export const fetchXAccounts = () => call<XAccountList>('/api/sources/x/accounts');
+export const changeXAccounts = (action: 'setup' | 'discover' | 'accounts' | 'disconnect', body?: unknown) =>
+  call<XAccountList>(`/api/sources/x/${action}`, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const displayAccountId = (platform: Platform, id: string) =>
+  platform === 'google' ? formatCustomerId(id) : platform === 'meta' ? `act_${id}` : id;

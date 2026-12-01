@@ -12,7 +12,7 @@ export const Route = createFileRoute('/')({
         return Response.json({
           service: 'OpenADS',
           reporting: '/api/campaigns.json',
-          filters: ['platform=google|meta', 'start=YYYY-MM-DD', 'end=YYYY-MM-DD', 'project=<id>|unassigned', 'account=<id> (repeatable)'],
+          filters: ['platform=google|meta|x', 'start=YYYY-MM-DD', 'end=YYYY-MM-DD', 'project=<id>|unassigned', 'account=<id> (repeatable)'],
           projects: '/api/projects.json',
           note: 'Live read-only reporting. Provider availability is reported independently; unavailable sources have no totals.',
         });

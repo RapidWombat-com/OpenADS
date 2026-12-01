@@ -54,11 +54,11 @@ export interface TestD1 {
   rows(table: string): Record<string, unknown>[];
 }
 
-export function createTestD1(): TestD1 {
+export function createTestD1(through = Infinity): TestD1 {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON');
   const dir = new URL('../../migrations/', import.meta.url);
-  for (const file of readdirSync(dir).filter(name => name.endsWith('.sql')).sort()) {
+  for (const file of readdirSync(dir).filter(name => name.endsWith('.sql') && Number.parseInt(name, 10) <= through).sort()) {
     sqlite.exec(readFileSync(new URL(file, dir), 'utf8'));
   }
   const db = {

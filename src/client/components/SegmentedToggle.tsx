@@ -1,5 +1,6 @@
 // Ported from OpenSEO (MIT, © Ben Senescu): src/client/components/SegmentedToggle.tsx. See THIRD_PARTY_NOTICES.md.
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { cn } from "cn";
 import {
   ToggleGroup,
   ToggleGroupItem,
@@ -10,9 +11,8 @@ interface SegmentedToggleItem<T extends string> {
   value: T;
   icon: ReactNode;
   label: string;
-  /** Not selectable; `hint` (a tooltip) says why. */
-  disabled?: boolean;
-  hint?: string | null;
+  description?: string;
+  indicator?: ReactNode;
 }
 
 /** A single-choice segmented control. Each item is a toggle with `aria-pressed`. */
@@ -21,14 +21,20 @@ export function SegmentedToggle<T extends string>({
   value,
   onChange,
   showLabels = false,
+  "aria-label": ariaLabel,
+  className,
 }: {
   items: SegmentedToggleItem<T>[];
   value: T;
   onChange: (value: T) => void;
   showLabels?: boolean;
+  "aria-label"?: string;
+  className?: string;
 }) {
+  const descriptionPrefix = useId();
   return (
     <ToggleGroup
+      aria-label={ariaLabel}
       size="sm"
       spacing={0.5}
       value={[value]}
@@ -39,16 +45,17 @@ export function SegmentedToggle<T extends string>({
       }}
       // A border (not an inset ring) keeps the padding clear, and the larger outer
       // radius keeps the pressed pill concentric with the track.
-      className="rounded-lg border border-border bg-muted p-0.5 data-[size=sm]:rounded-lg"
+      className={cn("max-w-full flex-wrap rounded-lg border border-border bg-muted p-0.5 data-[size=sm]:rounded-lg", className)}
     >
       {items.map((item) => {
+        const descriptionId = item.description ? `${descriptionPrefix}-${item.value}` : undefined;
         const toggle = (
           <ToggleGroupItem
             key={item.value}
             value={item.value}
-            disabled={item.disabled}
             aria-label={showLabels ? undefined : item.label}
-            title={item.hint ? undefined : item.label}
+            aria-describedby={descriptionId}
+            title={item.description ? undefined : item.label}
             className="h-[22px] text-muted-foreground aria-pressed:bg-primary/15 aria-pressed:text-primary"
           >
             {item.icon}
@@ -59,19 +66,14 @@ export function SegmentedToggle<T extends string>({
                 {item.label}
               </span>
             )}
+            {item.indicator}
           </ToggleGroupItem>
         );
-        if (!item.hint) return toggle;
-        // A disabled button gets no pointer events: the tooltip sits on a focusable wrapper.
+        if (!item.description) return toggle;
         return (
           <Tooltip key={item.value}>
-            <TooltipTrigger
-              render={<span tabIndex={0} aria-label={`${item.label}: ${item.hint}`} />}
-              className="inline-flex cursor-not-allowed rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              {toggle}
-            </TooltipTrigger>
-            <TooltipContent>{item.hint}</TooltipContent>
+            <TooltipTrigger render={toggle} />
+            <TooltipContent id={descriptionId} role="tooltip" keepMounted>{item.description}</TooltipContent>
           </Tooltip>
         );
       })}

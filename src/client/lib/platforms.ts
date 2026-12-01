@@ -1,11 +1,8 @@
-// Which ad platforms the dashboard may show for the current scope. A platform
-// is rendered (source pill, conversions line, platform toggle) only once the
-// scope is known: until the projects list and the remembered project are
-// resolved, callers render neutral skeletons, so a Meta-only project never
-// flashes a Google Ads pill on reload.
-import { PLATFORM_LABEL, type Platform } from './report.ts';
+import { PLATFORMS } from '../../lib/providers/types.ts';
+import type { Platform, Source } from './report.ts';
+import type { SourcesSummary } from './sources.ts';
 
-export const ALL_PLATFORMS: readonly Platform[] = ['google', 'meta'];
+export { PLATFORMS as ALL_PLATFORMS } from '../../lib/providers/types.ts';
 
 export interface PlatformScopeInput {
   /** Projects loaded (or failed) and the remembered project restored. */
@@ -16,36 +13,42 @@ export interface PlatformScopeInput {
   projectsFailed?: boolean;
   /** Accounts the report covers (project × platform filter × account filter). */
   accounts: readonly { platform: Platform }[];
-  /** Accounts of the project, any platform: what the platform toggle offers. */
-  projectAccounts: readonly { platform: Platform }[];
   /** The platform filter in the URL. */
   filter: Platform | undefined;
   /** Platforms listed by the loaded report, or null before it arrives. */
   reported: readonly Platform[] | null;
-  /** "this project" / "Unassigned", for the toggle hint. */
-  scopeName?: string;
 }
 
-export interface PlatformScope {
-  /** Platforms to render, in order; null while unknown (render skeletons without names). */
-  visible: Platform[] | null;
-  /** Platform toggle: whether each platform can be chosen, and why not. */
-  toggle: Record<Platform, { enabled: boolean; hint: string | null }>;
-}
-
-export function platformScope(input: PlatformScopeInput): PlatformScope {
-  const pending = { enabled: false, hint: null };
-  if (!input.resolved) return { visible: null, toggle: { google: pending, meta: pending } };
+/** Platforms for the KPI conversion lines; null while the report scope is unknown. */
+export function reportPlatforms(input: PlatformScopeInput): Platform[] | null {
+  if (!input.resolved) return null;
   const has = (accounts: readonly { platform: Platform }[], platform: Platform) => !input.scoped || input.projectsFailed
     || accounts.some(account => account.platform === platform);
-  const wanted = ALL_PLATFORMS.filter(platform => (!input.filter || input.filter === platform) && has(input.accounts, platform));
-  const where = input.scopeName ?? 'this project';
-  const toggle = {} as PlatformScope['toggle'];
-  for (const platform of ALL_PLATFORMS) {
-    const enabled = has(input.projectAccounts, platform);
-    toggle[platform] = { enabled, hint: enabled ? null : `No ${PLATFORM_LABEL[platform]} accounts in ${where}` };
-  }
-  if (input.reported) return { visible: wanted.filter(platform => input.reported!.includes(platform)), toggle };
+  const wanted = PLATFORMS.filter(platform => (!input.filter || input.filter === platform) && has(input.accounts, platform));
+  const reported = input.reported;
+  if (reported) return wanted.filter(platform => reported.includes(platform));
   // Before the report: the scope's platforms are known, unless projects failed for a scoped view.
-  return { visible: input.scoped && input.projectsFailed ? null : wanted, toggle };
+  return input.scoped && input.projectsFailed ? null : wanted.filter(platform =>
+    platform !== 'x' || input.filter === 'x' || input.accounts.some(account => account.platform === 'x'));
+}
+
+/** Choices come from the whole project's selected accounts, across platform and account filters. */
+export function selectablePlatforms({ projectAccounts, scoped, sources, reported }: {
+  /** Undefined when projects failed; an empty list is a known empty scope. */
+  projectAccounts?: readonly { platform: Platform }[];
+  scoped: boolean;
+  sources?: SourcesSummary;
+  reported?: readonly Source[];
+}): Platform[] {
+  if (projectAccounts) return PLATFORMS.filter(platform => projectAccounts.some(account => account.platform === platform));
+  return PLATFORMS.filter(platform => {
+    if (!scoped && sources?.[platform]?.connection?.selectedAccounts) return true;
+    const source = reported?.find(item => item.platform === platform);
+    // If projects failed, report results are the only evidence of scoped accounts.
+    return source?.status === 'available' || (scoped && source?.status === 'unavailable') || Boolean(source?.accounts?.length);
+  });
+}
+
+export function canConnectXAds(sources: SourcesSummary | undefined): boolean {
+  return sources?.workspace?.role === 'admin' && sources.x?.available === true && sources.x.connection === null;
 }

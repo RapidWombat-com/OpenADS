@@ -1,3 +1,4 @@
+import { X_PLACEMENT } from "../../lib/providers/types.ts";
 // The campaign table's columns: which metric each shows, how it is formatted
 // on screen and in the CSV export, and which optional ones are visible
 // (browser-local, `openads:campaignColumns`). "Campaign" is always shown.
@@ -95,12 +96,15 @@ function csvValue(row: Campaign, column: Column): CsvValue {
 /** CSV header and rows for the visible columns, with the identity fields a spreadsheet needs. */
 export function campaignsCsv(rows: readonly Campaign[], visible: readonly ColumnKey[]) {
   const columns = COLUMNS.filter(column => visible.includes(column.key));
+  const hasX = rows.some(row => row.platform === 'x');
   const header = ['Platform', 'Account', 'Account ID', 'Campaign ID', 'Campaign', 'Currency',
+    ...(hasX ? ['Placement coverage'] : []),
     ...columns.map(column => (column.kind === 'percent' ? `${columnLabel(column)} (%)` : columnLabel(column)))];
   return {
     header,
     rows: rows.map(row => [
       PLATFORM_LABEL[row.platform], row.accountName ?? null, row.accountId ?? null, row.id, row.name, row.currency,
+      ...(hasX ? [row.platform === 'x' ? X_PLACEMENT : null] : []),
       ...columns.map(column => csvValue(row, column)),
     ]),
   };

@@ -9,6 +9,7 @@ import { adminEmails, googleConfig } from './config.ts';
 import { connectionView } from './google-ads/service.ts';
 import { conversionActionType, metaConfig } from './meta-ads/config.ts';
 import { metaConnectionView } from './meta-ads/service.ts';
+import { xSourcesView } from './x-ads/service.ts';
 import { pendingSwitchView } from './connection-switch.ts';
 import { getConnection, listAccounts, removeStaleAccount, type Provider } from './store.ts';
 
@@ -26,7 +27,7 @@ export async function sourcesSummary(ctx: AppContext): Promise<Response> {
   const current = await session(ctx);
   const membership = current instanceof Response ? null : current.membership;
   if (current instanceof Response || !membership) {
-    return json({ workspace: null, google: { ...googleBase, connection: null }, meta: { ...metaBase, connection: null } });
+    return json({ workspace: null, google: { ...googleBase, connection: null }, meta: { ...metaBase, connection: null }, x: await xSourcesView(ctx) });
   }
   const { db } = current;
   const view = async (provider: 'google_ads' | 'meta_ads') => {
@@ -41,6 +42,7 @@ export async function sourcesSummary(ctx: AppContext): Promise<Response> {
   return json({
     workspace: { name: membership.workspaceName, role: membership.role },
     google: { ...googleBase, connection: await view('google_ads'), pendingSwitch: await pending('google_ads') },
+    x: await xSourcesView(ctx, db, membership.workspaceId),
     meta: { ...metaBase, connection: await view('meta_ads'), pendingSwitch: await pending('meta_ads') },
   });
 }

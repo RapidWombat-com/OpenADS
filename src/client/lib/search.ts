@@ -4,7 +4,8 @@
 
 export const PRESETS = ['7d', '30d', '90d'] as const;
 export type Preset = (typeof PRESETS)[number];
-export type PlatformFilter = 'google' | 'meta';
+import { isPlatform, type Platform } from '../../lib/providers/types.ts';
+export type PlatformFilter = Platform;
 export const MAX_DAYS = 93;
 export const DEFAULT_PRESET: Preset = '30d';
 
@@ -17,7 +18,7 @@ export interface DashboardSearch {
   project?: string;
   /** Comma-separated connected-account ids narrowing the scope; omitted for every account. */
   accounts?: string;
-  /** The campaign row whose details are open: `google:<id>` or `meta:<id>`. */
+  /** The campaign row whose details are open (platform, account and campaign IDs). */
   expanded?: string;
 }
 
@@ -77,8 +78,8 @@ export function validateDashboardSearch(raw: Record<string, unknown>, now: Date 
     range: undefined, start: undefined, end: undefined, platform: undefined, project: undefined, accounts: undefined,
     expanded: undefined,
   };
-  if (typeof raw.expanded === 'string' && /^(?:google|meta):[1-9]\d{0,19}$/.test(raw.expanded)) result.expanded = raw.expanded;
-  if (raw.platform === 'google' || raw.platform === 'meta') result.platform = raw.platform;
+  if (typeof raw.expanded === 'string' && /^(?:google|meta):(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}:)?[1-9]\d{0,19}$/.test(raw.expanded)) result.expanded = raw.expanded;
+  if (isPlatform(raw.platform)) result.platform = raw.platform;
   if (raw.project === 'unassigned' || (typeof raw.project === 'string' && ID.test(raw.project))) result.project = raw.project;
   if (typeof raw.accounts === 'string') {
     const ids = raw.accounts.split(',');

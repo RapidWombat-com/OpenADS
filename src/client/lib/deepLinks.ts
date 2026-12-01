@@ -50,7 +50,7 @@ export function googleAccountCampaignsUrl(customerId: string): string | null {
 
 /** The "Open in …" link of a campaign row, or null when its IDs are not usable. */
 export function campaignLink(row: { platform: Platform; id: string; accountId?: string }): DeepLink | null {
-  if (!row.accountId) return null;
+  if (!row.accountId || row.platform === 'x') return null;
   if (row.platform === 'meta') {
     const href = metaCampaignUrl(row.accountId, row.id);
     return href ? { href, label: 'Open in Ads Manager', hint: 'Opens this campaign in Meta Ads Manager (new tab).' } : null;

@@ -1,6 +1,6 @@
 # Cloudflare self-hosting
 
-_For OpenADS 0.0.1. Deployment is manual, from your machine: the repository has
+_For OpenADS 0.1.1. Deployment is manual, from your machine: the repository has
 no CI/CD._
 
 Run your own OpenADS on Cloudflare Workers with one command. OpenADS has no
@@ -141,6 +141,12 @@ Run it again after changing settings or pulling a new version: it reuses the
 database and the key and only updates code, vars and migrations. Vars set in the
 Cloudflare dashboard are replaced by the ones from your settings file.
 
+### Upgrade from v0.0.1
+
+1. Back up the existing D1 database (for example with [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)) and keep the original `TOKEN_ENCRYPTION_KEY` in secure storage. Record the current Worker version and database recovery point.
+2. Use the same Worker name, D1 binding, and deploy settings. The deploy applies migration `0008_x_ads.sql` before uploading the Worker. Keep your existing key; Google and Meta do not need to be reconnected just to add X Ads.
+3. After the deploy, check your existing reports and project assignments before connecting X. If you connect X, do not roll back only the Worker to `v0.0.1`: that version does not understand X account records. Prefer rolling forward. If a downgrade is necessary, first back up the current database, then restore the verified pre-upgrade D1 state and matching Worker with the original encryption key. Restoring D1 discards writes after the recovery point.
+
 **Do not run two deploys at once** (from two terminals, two checkouts or two
 machines): on a first deploy each could generate a different key. Two guards stop
 that:
@@ -178,9 +184,10 @@ and `--yes` (see below).
 
 ### The encryption key
 
-`TOKEN_ENCRYPTION_KEY` encrypts everything secret that OpenADS stores in D1: the
-Google OAuth client secret, the Meta App Secret and the Google/Meta grants. Never
-change or delete it: a new key means entering the secrets again and reconnecting.
+`TOKEN_ENCRYPTION_KEY` encrypts the provider credentials OpenADS stores in D1,
+including the Google OAuth client secret, Meta app and grant credentials, and
+X OAuth 1.0a credentials. Never change or delete it: a new key means entering
+secrets again and reconnecting.
 
 **Back it up.** Cloudflare never shows a secret again. After the first deploy, store
 the copy in `.openads/TOKEN_ENCRYPTION_KEY.<worker>.<timestamp>.backup` in your

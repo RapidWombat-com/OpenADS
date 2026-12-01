@@ -15,6 +15,7 @@ import { Route as ApiCampaignsDotjsonRouteImport } from './routes/api/campaigns[
 import { Route as ApiProjectsDotjsonRouteImport } from './routes/api/projects[.]json'
 import { Route as ApiSourcesDotjsonRouteImport } from './routes/api/sources[.]json'
 import { Route as SourcesIndexRouteImport } from './routes/sources/index'
+import { Route as SourcesXRouteImport } from './routes/sources/x'
 import { Route as ApiProjectsApplyRouteImport } from './routes/api/projects/apply'
 import { Route as ApiProjectsAssignRouteImport } from './routes/api/projects/assign'
 import { Route as ApiProjectsCreateRouteImport } from './routes/api/projects/create'
@@ -42,6 +43,10 @@ import { Route as ApiSourcesMetaDiscoverRouteImport } from './routes/api/sources
 import { Route as ApiSourcesMetaRemoveAccountRouteImport } from './routes/api/sources/meta/remove-account'
 import { Route as ApiSourcesMetaSetupRouteImport } from './routes/api/sources/meta/setup'
 import { Route as ApiSourcesMetaSwitchRouteImport } from './routes/api/sources/meta/switch'
+import { Route as ApiSourcesXAccountsRouteImport } from './routes/api/sources/x/accounts'
+import { Route as ApiSourcesXDisconnectRouteImport } from './routes/api/sources/x/disconnect'
+import { Route as ApiSourcesXDiscoverRouteImport } from './routes/api/sources/x/discover'
+import { Route as ApiSourcesXSetupRouteImport } from './routes/api/sources/x/setup'
 import { Route as ApiSourcesGoogleCredentialsIndexRouteImport } from './routes/api/sources/google/credentials/index'
 import { Route as ApiSourcesGoogleCredentialsDeleteRouteImport } from './routes/api/sources/google/credentials/delete'
 import { Route as ApiSourcesMetaCredentialsIndexRouteImport } from './routes/api/sources/meta/credentials/index'
@@ -75,6 +80,11 @@ const ApiSourcesDotjsonRoute = ApiSourcesDotjsonRouteImport.update({
 const SourcesIndexRoute = SourcesIndexRouteImport.update({
   id: '/sources/',
   path: '/sources/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SourcesXRoute = SourcesXRouteImport.update({
+  id: '/sources/x',
+  path: '/sources/x',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiProjectsApplyRoute = ApiProjectsApplyRouteImport.update({
@@ -220,6 +230,26 @@ const ApiSourcesMetaSwitchRoute = ApiSourcesMetaSwitchRouteImport.update({
   path: '/api/sources/meta/switch',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSourcesXAccountsRoute = ApiSourcesXAccountsRouteImport.update({
+  id: '/api/sources/x/accounts',
+  path: '/api/sources/x/accounts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSourcesXDisconnectRoute = ApiSourcesXDisconnectRouteImport.update({
+  id: '/api/sources/x/disconnect',
+  path: '/api/sources/x/disconnect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSourcesXDiscoverRoute = ApiSourcesXDiscoverRouteImport.update({
+  id: '/api/sources/x/discover',
+  path: '/api/sources/x/discover',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSourcesXSetupRoute = ApiSourcesXSetupRouteImport.update({
+  id: '/api/sources/x/setup',
+  path: '/api/sources/x/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSourcesGoogleCredentialsIndexRoute =
   ApiSourcesGoogleCredentialsIndexRouteImport.update({
     id: '/api/sources/google/credentials/',
@@ -251,6 +281,7 @@ export interface FileRoutesByFullPath {
   '/api/campaigns.json': typeof ApiCampaignsDotjsonRoute
   '/api/projects.json': typeof ApiProjectsDotjsonRoute
   '/api/sources.json': typeof ApiSourcesDotjsonRoute
+  '/sources/x': typeof SourcesXRoute
   '/sources/': typeof SourcesIndexRoute
   '/api/projects/apply': typeof ApiProjectsApplyRoute
   '/api/projects/assign': typeof ApiProjectsAssignRoute
@@ -279,6 +310,10 @@ export interface FileRoutesByFullPath {
   '/api/sources/meta/remove-account': typeof ApiSourcesMetaRemoveAccountRoute
   '/api/sources/meta/setup': typeof ApiSourcesMetaSetupRoute
   '/api/sources/meta/switch': typeof ApiSourcesMetaSwitchRoute
+  '/api/sources/x/accounts': typeof ApiSourcesXAccountsRoute
+  '/api/sources/x/disconnect': typeof ApiSourcesXDisconnectRoute
+  '/api/sources/x/discover': typeof ApiSourcesXDiscoverRoute
+  '/api/sources/x/setup': typeof ApiSourcesXSetupRoute
   '/api/sources/google/credentials/delete': typeof ApiSourcesGoogleCredentialsDeleteRoute
   '/api/sources/meta/credentials/delete': typeof ApiSourcesMetaCredentialsDeleteRoute
   '/api/sources/google/credentials/': typeof ApiSourcesGoogleCredentialsIndexRoute
@@ -290,6 +325,7 @@ export interface FileRoutesByTo {
   '/api/campaigns.json': typeof ApiCampaignsDotjsonRoute
   '/api/projects.json': typeof ApiProjectsDotjsonRoute
   '/api/sources.json': typeof ApiSourcesDotjsonRoute
+  '/sources/x': typeof SourcesXRoute
   '/sources': typeof SourcesIndexRoute
   '/api/projects/apply': typeof ApiProjectsApplyRoute
   '/api/projects/assign': typeof ApiProjectsAssignRoute
@@ -318,6 +354,10 @@ export interface FileRoutesByTo {
   '/api/sources/meta/remove-account': typeof ApiSourcesMetaRemoveAccountRoute
   '/api/sources/meta/setup': typeof ApiSourcesMetaSetupRoute
   '/api/sources/meta/switch': typeof ApiSourcesMetaSwitchRoute
+  '/api/sources/x/accounts': typeof ApiSourcesXAccountsRoute
+  '/api/sources/x/disconnect': typeof ApiSourcesXDisconnectRoute
+  '/api/sources/x/discover': typeof ApiSourcesXDiscoverRoute
+  '/api/sources/x/setup': typeof ApiSourcesXSetupRoute
   '/api/sources/google/credentials/delete': typeof ApiSourcesGoogleCredentialsDeleteRoute
   '/api/sources/meta/credentials/delete': typeof ApiSourcesMetaCredentialsDeleteRoute
   '/api/sources/google/credentials': typeof ApiSourcesGoogleCredentialsIndexRoute
@@ -330,6 +370,7 @@ export interface FileRoutesById {
   '/api/campaigns.json': typeof ApiCampaignsDotjsonRoute
   '/api/projects.json': typeof ApiProjectsDotjsonRoute
   '/api/sources.json': typeof ApiSourcesDotjsonRoute
+  '/sources/x': typeof SourcesXRoute
   '/sources/': typeof SourcesIndexRoute
   '/api/projects/apply': typeof ApiProjectsApplyRoute
   '/api/projects/assign': typeof ApiProjectsAssignRoute
@@ -358,6 +399,10 @@ export interface FileRoutesById {
   '/api/sources/meta/remove-account': typeof ApiSourcesMetaRemoveAccountRoute
   '/api/sources/meta/setup': typeof ApiSourcesMetaSetupRoute
   '/api/sources/meta/switch': typeof ApiSourcesMetaSwitchRoute
+  '/api/sources/x/accounts': typeof ApiSourcesXAccountsRoute
+  '/api/sources/x/disconnect': typeof ApiSourcesXDisconnectRoute
+  '/api/sources/x/discover': typeof ApiSourcesXDiscoverRoute
+  '/api/sources/x/setup': typeof ApiSourcesXSetupRoute
   '/api/sources/google/credentials/delete': typeof ApiSourcesGoogleCredentialsDeleteRoute
   '/api/sources/meta/credentials/delete': typeof ApiSourcesMetaCredentialsDeleteRoute
   '/api/sources/google/credentials/': typeof ApiSourcesGoogleCredentialsIndexRoute
@@ -371,6 +416,7 @@ export interface FileRouteTypes {
     | '/api/campaigns.json'
     | '/api/projects.json'
     | '/api/sources.json'
+    | '/sources/x'
     | '/sources/'
     | '/api/projects/apply'
     | '/api/projects/assign'
@@ -399,6 +445,10 @@ export interface FileRouteTypes {
     | '/api/sources/meta/remove-account'
     | '/api/sources/meta/setup'
     | '/api/sources/meta/switch'
+    | '/api/sources/x/accounts'
+    | '/api/sources/x/disconnect'
+    | '/api/sources/x/discover'
+    | '/api/sources/x/setup'
     | '/api/sources/google/credentials/delete'
     | '/api/sources/meta/credentials/delete'
     | '/api/sources/google/credentials/'
@@ -410,6 +460,7 @@ export interface FileRouteTypes {
     | '/api/campaigns.json'
     | '/api/projects.json'
     | '/api/sources.json'
+    | '/sources/x'
     | '/sources'
     | '/api/projects/apply'
     | '/api/projects/assign'
@@ -438,6 +489,10 @@ export interface FileRouteTypes {
     | '/api/sources/meta/remove-account'
     | '/api/sources/meta/setup'
     | '/api/sources/meta/switch'
+    | '/api/sources/x/accounts'
+    | '/api/sources/x/disconnect'
+    | '/api/sources/x/discover'
+    | '/api/sources/x/setup'
     | '/api/sources/google/credentials/delete'
     | '/api/sources/meta/credentials/delete'
     | '/api/sources/google/credentials'
@@ -449,6 +504,7 @@ export interface FileRouteTypes {
     | '/api/campaigns.json'
     | '/api/projects.json'
     | '/api/sources.json'
+    | '/sources/x'
     | '/sources/'
     | '/api/projects/apply'
     | '/api/projects/assign'
@@ -477,6 +533,10 @@ export interface FileRouteTypes {
     | '/api/sources/meta/remove-account'
     | '/api/sources/meta/setup'
     | '/api/sources/meta/switch'
+    | '/api/sources/x/accounts'
+    | '/api/sources/x/disconnect'
+    | '/api/sources/x/discover'
+    | '/api/sources/x/setup'
     | '/api/sources/google/credentials/delete'
     | '/api/sources/meta/credentials/delete'
     | '/api/sources/google/credentials/'
@@ -489,6 +549,7 @@ export interface RootRouteChildren {
   ApiCampaignsDotjsonRoute: typeof ApiCampaignsDotjsonRoute
   ApiProjectsDotjsonRoute: typeof ApiProjectsDotjsonRoute
   ApiSourcesDotjsonRoute: typeof ApiSourcesDotjsonRoute
+  SourcesXRoute: typeof SourcesXRoute
   SourcesIndexRoute: typeof SourcesIndexRoute
   ApiProjectsApplyRoute: typeof ApiProjectsApplyRoute
   ApiProjectsAssignRoute: typeof ApiProjectsAssignRoute
@@ -517,6 +578,10 @@ export interface RootRouteChildren {
   ApiSourcesMetaRemoveAccountRoute: typeof ApiSourcesMetaRemoveAccountRoute
   ApiSourcesMetaSetupRoute: typeof ApiSourcesMetaSetupRoute
   ApiSourcesMetaSwitchRoute: typeof ApiSourcesMetaSwitchRoute
+  ApiSourcesXAccountsRoute: typeof ApiSourcesXAccountsRoute
+  ApiSourcesXDisconnectRoute: typeof ApiSourcesXDisconnectRoute
+  ApiSourcesXDiscoverRoute: typeof ApiSourcesXDiscoverRoute
+  ApiSourcesXSetupRoute: typeof ApiSourcesXSetupRoute
   ApiSourcesGoogleCredentialsDeleteRoute: typeof ApiSourcesGoogleCredentialsDeleteRoute
   ApiSourcesMetaCredentialsDeleteRoute: typeof ApiSourcesMetaCredentialsDeleteRoute
   ApiSourcesGoogleCredentialsIndexRoute: typeof ApiSourcesGoogleCredentialsIndexRoute
@@ -565,6 +630,13 @@ declare module '@tanstack/react-router' {
       path: '/sources'
       fullPath: '/sources/'
       preLoaderRoute: typeof SourcesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sources/x': {
+      id: '/sources/x'
+      path: '/sources/x'
+      fullPath: '/sources/x'
+      preLoaderRoute: typeof SourcesXRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/projects/apply': {
@@ -756,6 +828,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSourcesMetaSwitchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/sources/x/accounts': {
+      id: '/api/sources/x/accounts'
+      path: '/api/sources/x/accounts'
+      fullPath: '/api/sources/x/accounts'
+      preLoaderRoute: typeof ApiSourcesXAccountsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sources/x/disconnect': {
+      id: '/api/sources/x/disconnect'
+      path: '/api/sources/x/disconnect'
+      fullPath: '/api/sources/x/disconnect'
+      preLoaderRoute: typeof ApiSourcesXDisconnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sources/x/discover': {
+      id: '/api/sources/x/discover'
+      path: '/api/sources/x/discover'
+      fullPath: '/api/sources/x/discover'
+      preLoaderRoute: typeof ApiSourcesXDiscoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sources/x/setup': {
+      id: '/api/sources/x/setup'
+      path: '/api/sources/x/setup'
+      fullPath: '/api/sources/x/setup'
+      preLoaderRoute: typeof ApiSourcesXSetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/sources/google/credentials/': {
       id: '/api/sources/google/credentials/'
       path: '/api/sources/google/credentials'
@@ -793,6 +893,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCampaignsDotjsonRoute: ApiCampaignsDotjsonRoute,
   ApiProjectsDotjsonRoute: ApiProjectsDotjsonRoute,
   ApiSourcesDotjsonRoute: ApiSourcesDotjsonRoute,
+  SourcesXRoute: SourcesXRoute,
   SourcesIndexRoute: SourcesIndexRoute,
   ApiProjectsApplyRoute: ApiProjectsApplyRoute,
   ApiProjectsAssignRoute: ApiProjectsAssignRoute,
@@ -822,6 +923,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSourcesMetaRemoveAccountRoute: ApiSourcesMetaRemoveAccountRoute,
   ApiSourcesMetaSetupRoute: ApiSourcesMetaSetupRoute,
   ApiSourcesMetaSwitchRoute: ApiSourcesMetaSwitchRoute,
+  ApiSourcesXAccountsRoute: ApiSourcesXAccountsRoute,
+  ApiSourcesXDisconnectRoute: ApiSourcesXDisconnectRoute,
+  ApiSourcesXDiscoverRoute: ApiSourcesXDiscoverRoute,
+  ApiSourcesXSetupRoute: ApiSourcesXSetupRoute,
   ApiSourcesGoogleCredentialsDeleteRoute:
     ApiSourcesGoogleCredentialsDeleteRoute,
   ApiSourcesMetaCredentialsDeleteRoute: ApiSourcesMetaCredentialsDeleteRoute,

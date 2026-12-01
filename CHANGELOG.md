@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1]
+
+### Added
+
+- **X Ads reporting.** Connect your X (x.com) ad accounts to view campaign
+  spend, impressions, and clicks alongside Google Ads and Meta Ads. Choose
+  accounts, assign them to projects, and export campaign data to CSV. See
+  [Set up X Ads](docs/SELF_HOSTING_X_ADS.md).
+
+### Changed
+
+- The Overview combines platform selection and source status in one control.
+
+### Upgrade from 0.0.1
+
+- Back up D1 and retain the existing `TOKEN_ENCRYPTION_KEY` before updating.
+  Migration `0008_x_ads.sql` extends the connection schema for X Ads. Existing
+  Google Ads and Meta Ads connections do not need X credentials.
+- After connecting X Ads, do not roll back only the Worker to `v0.0.1`. Review
+  the [Cloudflare deployment and recovery guide](docs/SELF_HOSTING_CLOUDFLARE.md)
+  before rolling back.
+
+### X Ads limitations
+
+- The report covers `ALL_ON_TWITTER` only. Clicks can include engagements and
+  are not equivalent to website visits. Conversions and drill-down are not
+  available for X Ads.
+
 ## [0.0.1] - 2026-11-24
 
 First public release.
@@ -88,5 +116,6 @@ First public release.
 - Validated against live Google Ads and Meta Ads accounts; please report any
   differences from the Google Ads UI or Ads Manager.
 
-[Unreleased]: https://github.com/RapidWombat-com/OpenADS/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/RapidWombat-com/OpenADS/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/RapidWombat-com/OpenADS/compare/v0.0.1...v0.1.1
 [0.0.1]: https://github.com/RapidWombat-com/OpenADS/releases/tag/v0.0.1

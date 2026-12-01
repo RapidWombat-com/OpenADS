@@ -1,6 +1,4 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import { Layers } from "lucide-react";
-import { PlatformMark } from "@/client/components/PlatformMark";
 import { SegmentedToggle } from "@/client/components/SegmentedToggle";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
@@ -9,13 +7,11 @@ import {
   addDays,
   customRangeError,
   MAX_DAYS,
-  type PlatformFilter,
   type Preset,
   type ResolvedWindow,
 } from "@/client/lib/search";
 
 type RangeChoice = Preset | "custom";
-type PlatformChoice = PlatformFilter | "all";
 
 const RANGE_ITEMS: { value: RangeChoice; label: string; icon: null }[] = [
   { value: "7d", label: "7 days", icon: null },
@@ -24,34 +20,20 @@ const RANGE_ITEMS: { value: RangeChoice; label: string; icon: null }[] = [
   { value: "custom", label: "Custom", icon: null },
 ];
 
-const PLATFORM_ITEMS: { value: PlatformChoice; label: string; icon: ReactNode; disabled?: boolean; hint?: string | null }[] = [
-  { value: "all", label: "All", icon: <Layers /> },
-  { value: "google", label: "Google Ads", icon: <PlatformMark platform="google" decorative className="size-4 text-[9px]" /> },
-  { value: "meta", label: "Meta Ads", icon: <PlatformMark platform="meta" decorative className="size-4 text-[9px]" /> },
-];
-
 export function DashboardFilters({
   range,
   includesToday = false,
-  platform,
   today,
   onPreset,
   onCustom,
-  onPlatform,
-  platformOptions,
   accountFilter,
 }: {
   range: ResolvedWindow;
   /** The report's window reaches a day that is not over yet in some account's time zone. */
   includesToday?: boolean;
-  platform: PlatformFilter | undefined;
   today: string;
   onPreset: (preset: Preset) => void;
   onCustom: (start: string, end: string) => void;
-  onPlatform: (platform: PlatformFilter | undefined) => void;
-  /** Per platform: selectable in this scope, or disabled with a reason (none while the scope loads). */
-  platformOptions: Record<PlatformFilter, { enabled: boolean; hint: string | null }>;
-  /** The account multi-select, shown next to the platform toggle. */
   accountFilter?: ReactNode;
 }) {
   const [editingCustom, setEditingCustom] = useState(range.preset === "custom");
@@ -64,21 +46,20 @@ export function DashboardFilters({
     <section aria-label="Filters" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div role="group" aria-label="Date range">
-            <SegmentedToggle
-              items={RANGE_ITEMS}
-              value={rangeValue}
-              showLabels
-              onChange={(value) => {
-                if (value === "custom") {
-                  setEditingCustom(true);
-                  return;
-                }
-                setEditingCustom(false);
-                onPreset(value);
-              }}
-            />
-          </div>
+          <SegmentedToggle
+            aria-label="Date range"
+            items={RANGE_ITEMS}
+            value={rangeValue}
+            showLabels
+            onChange={(value) => {
+              if (value === "custom") {
+                setEditingCustom(true);
+                return;
+              }
+              setEditingCustom(false);
+              onPreset(value);
+            }}
+          />
           <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
             {formatDateRange(range.start, range.end)}
             <span className="sr-only">, {range.days} days</span>
@@ -92,22 +73,7 @@ export function DashboardFilters({
             </span>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-          <div role="group" aria-label="Platform">
-            <SegmentedToggle
-              items={PLATFORM_ITEMS.map((item) =>
-                item.value === "all" ? item : {
-                  ...item,
-                  disabled: !platformOptions[item.value].enabled && platform !== item.value,
-                  hint: platformOptions[item.value].hint,
-                })}
-              value={platform ?? "all"}
-              showLabels
-              onChange={(value) => onPlatform(value === "all" ? undefined : value)}
-            />
-          </div>
-          {accountFilter}
-        </div>
+        {accountFilter ? <div className="sm:ml-auto">{accountFilter}</div> : null}
       </div>
       {editingCustom ? (
         <CustomRangeForm key={`${range.start}:${range.end}`} range={range} today={today} onApply={onCustom} />

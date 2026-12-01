@@ -13,10 +13,10 @@ import {
 import { grantContext, open, pendingGrantContext, seal, type TokenKey } from './crypto.ts';
 import {
   getConnection, getPendingConnection, listAccounts, replaceAccounts, savePendingConnection,
-  switchConnectionIdentity, takePendingConnection, type ConnectionRow, type Discovery, type Provider,
+  switchConnectionIdentity, takePendingConnection, type ConnectionRow, type Discovery, type OAuthProvider,
 } from './store.ts';
 
-const LABEL: Record<Provider, string> = { google_ads: 'Google Ads', meta_ads: 'Meta Ads' };
+const LABEL: Record<OAuthProvider, string> = { google_ads: 'Google Ads', meta_ads: 'Meta Ads' };
 const GONE = 'This sign-in change expired or was already handled. Reconnect to try again.';
 /** Accounts named in the confirmation (the counts are always complete). */
 const MAX_LISTED = 20;
@@ -30,7 +30,7 @@ const MAX_LISTED = 20;
  * then only drops the new token instead of revoking it.
  */
 export async function revocationUnsafe(
-  db: D1Database, workspaceId: string, provider: Provider, subject: string, now: number,
+  db: D1Database, workspaceId: string, provider: OAuthProvider, subject: string, now: number,
 ): Promise<boolean> {
   try {
     const [connection, pending] = await Promise.all([
@@ -49,6 +49,7 @@ export async function stagePendingSwitch(db: D1Database, tokenKey: TokenKey, val
 }, now: number): Promise<void> {
   const id = crypto.randomUUID();
   const { workspaceId, provider } = value.existing;
+  if (provider === 'x_ads') throw new Error('X Ads does not use OAuth callbacks.');
   const sealed = await seal(tokenKey, value.token, pendingGrantContext(workspaceId, id));
   await savePendingConnection(db, {
     id, workspaceId, provider, replacesConnectionId: value.existing.id, replacesSubject: value.existing.subject,
@@ -62,7 +63,7 @@ export async function stagePendingSwitch(db: D1Database, tokenKey: TokenKey, val
  * confirming keeps and removes. Never tokens or ciphertext. Null when there is
  * none, it expired, or the connection it would replace has changed since.
  */
-export async function pendingSwitchView(db: D1Database, workspaceId: string, provider: Provider, now: number) {
+export async function pendingSwitchView(db: D1Database, workspaceId: string, provider: OAuthProvider, now: number) {
   const pending = await getPendingConnection(db, workspaceId, provider, now);
   if (!pending?.discovery) return null;
   const current = await getConnection(db, workspaceId, provider);
@@ -93,7 +94,7 @@ export type PendingSwitchView = NonNullable<Awaited<ReturnType<typeof pendingSwi
 
 /** Provider specifics of the confirm/cancel endpoint. */
 export interface SwitchProvider<Config extends { readonly tokenKey: TokenKey }> {
-  readonly provider: Provider;
+  readonly provider: OAuthProvider;
   readonly config: (ctx: AppContext) => Promise<Config | null>;
   /** Best-effort revocation of a plaintext grant at the provider; never throws. */
   readonly revoke: (config: Config, token: string, ctx: AppContext) => Promise<boolean>;

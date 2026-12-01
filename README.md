@@ -5,12 +5,12 @@
 <h1 align="center">OpenADS</h1>
 
 <p align="center">
-  <strong>Open-source, self-hosted ad reporting for Google Ads and Meta Ads.</strong>
+  <strong>Open-source, self-hosted ad reporting for Google Ads, Meta Ads and X Ads.</strong>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%203.0-blue.svg" alt="License: AGPL-3.0" /></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.1-green.svg" alt="Version 0.0.1" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.1-green.svg" alt="Version 0.1.1" /></a>
 </p>
 
 <p align="center">
@@ -19,6 +19,8 @@
   <a href="docs/SELF_HOSTING_GOOGLE_ADS.md">Google Ads setup</a>
   ·
   <a href="docs/SELF_HOSTING_META_ADS.md">Meta Ads setup</a>
+  ·
+  <a href="docs/SELF_HOSTING_X_ADS.md">X Ads setup</a>
   ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
@@ -31,11 +33,9 @@
 
 ## Why OpenADS
 
-Looking at Google Ads and Meta Ads side by side usually means two ad managers
-in two tabs, or handing your ad accounts to a third-party reporting SaaS.
-OpenADS is a small dashboard you run yourself: one view of your campaigns
-across both platforms, on your own Cloudflare account, behind your own login,
-with your own Google and Meta apps.
+OpenADS brings Google Ads, Meta Ads and X Ads campaign reporting into one
+dashboard you run on your own Cloudflare account, behind your own login,
+with your own provider apps.
 
 - **Yours to run.** Each instance lives in its owner's Cloudflare account. No
   shared OAuth app, no broker, no hosted backend in between.
@@ -47,20 +47,20 @@ with your own Google and Meta apps.
 
 ## Features
 
-- **Google Ads** and **Meta Ads** reporting in one dashboard, read live from the
-  official APIs.
+- **Google Ads, Meta Ads and X Ads** reporting from official APIs. X Ads v1 covers
+  spend, impressions and clicks for the `ALL_ON_TWITTER` placement.
 - **In-app setup wizards** for your own Google Cloud OAuth client and your own
   Meta app: step by step, with links to the right console page, copy buttons and
   checks of what you paste. No redeploy.
-- **Account pickers** for both platforms: Google manager-account children,
-  Meta business portfolios, search, up to 25 accounts per platform.
+- **Account pickers** support Google manager-account children, Meta business portfolios
+  and multiple accounts from one X OAuth 1.0a owner grant. Select up to 25 accounts per platform.
 - **Projects** group the ad accounts of one brand or client. A sidebar switcher
   scopes the dashboard, and suggestions group accounts with matching names.
 - **Campaign reporting**: KPI cards (spend and CPC per currency, impressions,
   clicks, CTR, conversions per platform), a sortable, searchable campaign table
   with optional columns, CSV export, and date, platform and account filters kept
   in the URL.
-- **Drill-down**: expand a campaign for budget, schedule, a daily trend chart (spend, clicks, conversions, CTR, CPC),
+- **Google and Meta drill-down**: expand a campaign for budget, schedule, a daily trend chart (spend, clicks, conversions, CTR, CPC),
   all metrics and the top ad sets / ad groups, with links that open
   the campaign in Ads Manager or the account in Google Ads.
 - **Clear source status**: live, not configured, unavailable or partial, with
@@ -76,7 +76,7 @@ with your own Google and Meta apps.
 ## How it works
 
 ```
-Browser ──► Cloudflare Access ──► OpenADS Worker ──► Google Ads API / Meta Marketing API
+Browser ──► Cloudflare Access ──► OpenADS Worker ──► Google Ads API / Meta Marketing API / X Ads API
                (sign-in)            │   (read-only, live)
                                     ▼
                                     D1  (workspace, selected accounts, projects,
@@ -92,7 +92,7 @@ Browser ──► Cloudflare Access ──► OpenADS Worker ──► Google Ad
   setup progress and the provider grants. OAuth client secrets and tokens are
   encrypted with `TOKEN_ENCRYPTION_KEY` (AES-256-GCM) and never sent to the browser.
 - **Your own OAuth apps**: a Google Cloud project with the Google Ads API and a
-  Meta app in Development mode, both owned by you.
+  Meta app in Development mode, and an X developer app approved for Ads API Standard Access.
 
 ## Quick start
 
@@ -129,12 +129,15 @@ Zero Trust organization. Full guide: [Cloudflare self-hosting](docs/SELF_HOSTING
 5. Open `https://openads.example.com` → **Sources** → **Set up Google Ads** /
    **Set up Meta Ads** and follow the wizards
    ([Google Ads guide](docs/SELF_HOSTING_GOOGLE_ADS.md),
-   [Meta Ads guide](docs/SELF_HOSTING_META_ADS.md)).
+   [Meta Ads guide](docs/SELF_HOSTING_META_ADS.md)). For X Ads with an approved app, follow the
+   [X Ads guide](docs/SELF_HOSTING_X_ADS.md).
 
 Run the same command again to update. Deployment is always manual, from your
 own machine: this repository has no CI/CD and nothing deploys on push.
 
 ## Local development
+
+[Start here](docs/START_HERE.md) explains how to set up a local copy and verify changes.
 
 ```sh
 npm ci --ignore-scripts
@@ -185,15 +188,19 @@ kept afterwards; back it up
 
 ## Security & privacy
 
-- OpenADS uses the platforms' official OAuth flows: Google OAuth 2.0 with PKCE
-  and Facebook Login, with your own apps.
-- Read-only: Meta access is limited to `ads_read`. Google Ads has no read-only
-  scope, so OpenADS only calls reporting endpoints and never a mutation method.
+- Use your own provider app. OpenADS uses Google OAuth 2.0 with PKCE and
+  Facebook Login. A workspace admin enters the four X OAuth 1.0a values in the
+  X Ads setup form.
+- Reporting is read-only. Meta access uses `ads_read`. Google Ads and X Ads
+  do not restrict these grants to reads, but OpenADS only uses them to read
+  ads data. The X Ads client sends only signed GET requests.
 - No scraping and no browser automation of ad platforms.
-- Tokens never leave your instance: grants and secrets are encrypted at rest in
-  your D1 database and never reach the browser, responses or logs.
-- No telemetry: OpenADS sends nothing anywhere except to the Google and Meta
-  APIs you connect. Worker observability is off by default.
+- Stored grants and secrets are encrypted in your D1 database. OpenADS uses
+  them in server-side requests to the corresponding provider and does not
+  return stored credentials through its APIs.
+- No OpenADS telemetry. The Worker contacts Cloudflare Access to verify identity
+  and the ad provider APIs you connect, including `ads-api.x.com` for X Ads.
+  Worker observability is off by default.
 - Every request is behind Cloudflare Access and re-verified by the Worker; a
   strict nonce-based Content Security Policy is applied to every page.
 

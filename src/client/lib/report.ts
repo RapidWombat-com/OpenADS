@@ -1,7 +1,9 @@
 // Client view of GET /api/campaigns.json (contract: docs/dev.md). Pure helpers
 // here never invent values: anything a source did not report stays null.
 
-export type Platform = 'google' | 'meta';
+import { isPlatform, type Platform } from '../../lib/providers/types.ts';
+import type { CampaignRow, SourceDetail } from '../../lib/providers/types.ts';
+export type { Platform, SourceDetail };
 /** Normalized delivery status (docs/dev.md); null when the platform did not say. */
 export type CampaignStatus = 'active' | 'paused' | 'removed' | 'archived' | 'issues' | 'pending';
 export type SourceStatus = 'available' | 'not_configured' | 'unavailable';
@@ -12,27 +14,9 @@ export interface Totals {
   impressions: number;
   clicks: number;
   spendByCurrency: Money[];
-  platformConversions: Record<Platform, number | null>;
+  platformConversions: Partial<Record<Platform, number | null>>;
 }
-export interface Campaign {
-  id: string;
-  platform: Platform;
-  name: string;
-  currency: string;
-  impressions: number;
-  clicks: number;
-  spendMinor: number;
-  platformConversions: number;
-  /** The connected account that reported the campaign (Google customer ID / Meta ad account ID). */
-  accountId?: string;
-  accountName?: string | null;
-  /** connected_account id: the campaign detail endpoint's `account=`. */
-  connectedAccountId?: string;
-  status?: CampaignStatus | null;
-  /** Meta only: unique people reached. */
-  reach?: number | null;
-}
-export type SourceDetail = 'not_connected' | 'no_accounts_selected' | 'reconnect_required' | 'setup_required';
+export type Campaign = CampaignRow;
 export type SetupIssue = 'client_missing' | 'invalid_client' | 'api_disabled' | 'access_level';
 export interface AccountReport {
   id: string;
@@ -65,7 +49,7 @@ export interface Report {
   conversionNote: string;
 }
 
-export const PLATFORM_LABEL: Record<Platform, string> = { google: 'Google Ads', meta: 'Meta Ads' };
+export const PLATFORM_LABEL: Record<Platform, string> = { google: 'Google Ads', meta: 'Meta Ads', x: 'X Ads' };
 
 export type ReportErrorKind = 'session' | 'input' | 'unavailable';
 
@@ -90,7 +74,7 @@ export function isReport(value: unknown): value is Report {
     && STATUSES.has(value.status) && Array.isArray(value.sources) && record(value.filters)
     && (value.campaigns === null || Array.isArray(value.campaigns))
     && value.sources.every(source => record(source)
-      && (source.platform === 'google' || source.platform === 'meta')
+      && isPlatform(source.platform)
       && typeof source.status === 'string' && STATUSES.has(source.status));
 }
 
@@ -199,7 +183,7 @@ export interface Figures {
   impressions: number;
   clicks: number;
   spendMinor: number;
-  conversions: number;
+  conversions: number | null;
   reach?: number | null;
 }
 const figures = (row: Campaign): Figures => ({
@@ -214,9 +198,9 @@ export const cpcOf = (f: Figures) => (f.clicks > 0 ? f.spendMinor / f.clicks : n
 /** Spend ÷ impressions × 1,000, in minor units; null without impressions. */
 export const cpmOf = (f: Figures) => (f.impressions > 0 ? (f.spendMinor / f.impressions) * 1000 : null);
 /** Spend ÷ conversions, in minor units; null (shown —) with 0 conversions. */
-export const costPerConversionOf = (f: Figures) => (f.conversions > 0 ? f.spendMinor / f.conversions : null);
+export const costPerConversionOf = (f: Figures) => (f.conversions !== null && f.conversions > 0 ? f.spendMinor / f.conversions : null);
 /** Conversions ÷ clicks; null without clicks. */
-export const conversionRateOf = (f: Figures) => (f.clicks > 0 ? f.conversions / f.clicks : null);
+export const conversionRateOf = (f: Figures) => (f.clicks > 0 && f.conversions !== null ? f.conversions / f.clicks : null);
 /** Impressions ÷ reach (Meta); null without reach. */
 export const frequencyOf = (f: Figures) => (f.reach !== null && f.reach !== undefined && f.reach > 0 ? f.impressions / f.reach : null);
 
@@ -276,3 +260,7 @@ export function sortCampaigns(rows: readonly Campaign[], key: SortKey, direction
     .sort((a, b) => compare(a.row, b.row) || collator.compare(a.row.name, b.row.name) || a.index - b.index)
     .map(({ row }) => row);
 }
+
+/** Provider campaign IDs are only unique within their account. */
+export const campaignKey = (row: Pick<Campaign, 'platform' | 'accountId' | 'id'>) =>
+  row.accountId ? `${row.platform}:${row.accountId}:${row.id}` : `${row.platform}:${row.id}`;

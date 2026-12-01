@@ -4,10 +4,14 @@ Status: product direction. The first implementation slice below (Google Ads) is 
 
 ## First report
 
-1. Sign in to OpenADS and open Sources. A workspace with no sources offers Connect Google Ads. Add Meta Ads as a second provider using the same screen.
+1. Sign in to OpenADS and open Sources. A workspace with no sources offers Connect Google Ads. Meta Ads and X Ads appear on the same screen.
 2. Approve access on the provider's own screen. OpenADS login identifies the user; it does not itself authorize access to any ad account. Do not make users paste tokens, account IDs, developer tokens, or OAuth secrets.
 3. Return to OpenADS. Discover the available ad accounts, including Google manager-account children. For one eligible account, select it automatically and open the report; for several, offer a named account picker with search and allow selecting more than one. Do not run an initial report for accounts the user did not select in the latter case.
 4. Show the first live report. Provide explicit no-accounts, denied, and expired-access states with a single relevant action. Allow workspace admins to reconnect or disconnect a source. Do not promise one click across provider login, consent and account selection; remove avoidable clicks on our side.
+
+## X Ads v1
+
+X Ads is an operator-managed exception to the provider consent flow above. A workspace admin submits an Ads API Standard Access app's consumer pair and its owner's OAuth 1.0a user token pair through a same-origin POST. OpenADS encrypts all four values in one workspace grant. Complete discovery lists the owner's available ad accounts, and the admin explicitly chooses the accounts to report on. Separate X identities need to grant the same token owner reporting access to both ad accounts before they can be selected together. See [X Ads setup](SELF_HOSTING_X_ADS.md) for Console steps, account assignment and reporting limits. Live verification is pending approval and configuration.
 
 ## Data and security boundaries
 

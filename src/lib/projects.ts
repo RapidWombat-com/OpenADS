@@ -18,7 +18,7 @@ export const MAX_PROJECTS = 100;
 /** Accounts or groups in one request (selection allows 25 per provider). */
 const MAX_ITEMS = 100;
 
-const PLATFORM: Record<Provider, Platform> = { google_ads: 'google', meta_ads: 'meta' };
+const PLATFORM: Record<Provider, Platform> = { google_ads: 'google', meta_ads: 'meta', x_ads: 'x' };
 
 /** Trimmed, single-spaced, 1–80 characters, no control or format characters; null when invalid. */
 export function projectName(value: unknown): string | null {

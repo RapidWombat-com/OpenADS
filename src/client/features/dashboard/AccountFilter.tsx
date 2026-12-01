@@ -14,7 +14,7 @@ import {
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { Separator } from "@/client/components/ui/separator";
 import { accountLabel, type ProjectAccount } from "@/client/lib/projects";
-import { formatCustomerId } from "@/client/lib/sources";
+import { displayAccountId } from "@/client/lib/sources";
 
 const SEARCH_THRESHOLD = 8;
 
@@ -90,7 +90,7 @@ export function AccountFilter({
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate">{accountLabel(account)}</span>
                   <span className="truncate text-xs text-muted-foreground tabular-nums">
-                    {account.platform === "google" ? formatCustomerId(account.customerId) : `act_${account.customerId}`}
+                    {displayAccountId(account.platform, account.customerId)}
                     {account.currency ? ` · ${account.currency}` : ""}
                   </span>
                 </span>

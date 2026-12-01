@@ -45,14 +45,15 @@ import {
   type ProjectsSummary,
   type ProjectSuggestion,
 } from "@/client/lib/projects";
-import { PLATFORM_LABEL, type Platform } from "@/client/lib/report";
-import { formatCustomerId, SourcesError } from "@/client/lib/sources";
+import { ALL_PLATFORMS as PLATFORMS } from "@/client/lib/platforms";
+import { PLATFORM_LABEL } from "@/client/lib/report";
+import { displayAccountId, SourcesError } from "@/client/lib/sources";
 import { ProjectNameDialog } from "./ProjectNameDialog";
 import { initials } from "./ProjectSwitcher";
 import { PROJECTS_KEY, useProjects, useProjectsUpdated } from "./queries";
 
 type AppliedGroup = { name: string; accountIds: string[]; existing: boolean };
-const PLATFORMS: Platform[] = ["google", "meta"];
+
 const accountsText = (count: number) => `${formatInteger(count)} ad account${count === 1 ? "" : "s"}`;
 const errorText = (error: unknown, fallback: string) => (error instanceof SourcesError ? error.message : fallback);
 
@@ -364,7 +365,7 @@ function AccountAssignments({ summary, admin }: { summary: ProjectsSummary; admi
                         <span className="flex min-w-0 flex-col">
                           <label htmlFor={admin ? selectId : undefined} className="truncate text-sm font-medium">{accountLabel(account)}</label>
                           <span className="truncate text-xs text-muted-foreground tabular-nums">
-                            {platform === "google" ? formatCustomerId(account.customerId) : `act_${account.customerId}`}
+                            {displayAccountId(platform, account.customerId)}
                             {account.currency ? ` · ${account.currency}` : ""}
                           </span>
                         </span>

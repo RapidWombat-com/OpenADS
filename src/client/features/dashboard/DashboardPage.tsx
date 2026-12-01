@@ -15,7 +15,7 @@ import {
   type ProjectsSummary,
 } from "@/client/lib/projects";
 import { formatDateRange } from "@/client/lib/format";
-import { platformScope } from "@/client/lib/platforms";
+import { reportPlatforms, selectablePlatforms } from "@/client/lib/platforms";
 import {
   deriveKpis,
   fetchReport,
@@ -32,12 +32,13 @@ import {
   utcToday,
   type DashboardSearch,
 } from "@/client/lib/search";
+import { fetchSources } from "@/client/lib/sources";
 import { AccountFilter } from "./AccountFilter";
 import { CampaignTable, type CampaignTableState } from "./CampaignTable";
 import { DashboardFilters } from "./DashboardFilters";
+import { DashboardPlatforms } from "./DashboardPlatforms";
 import { KpiCards } from "./KpiCards";
-import { SourceNotice } from "./SourceNotice";
-import { SourceStatusStrip } from "./SourceStatusStrip";
+import { SOURCE_PATHS, SourceNotice } from "./SourceNotice";
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 
@@ -48,6 +49,7 @@ export function DashboardPage() {
   const range = resolveWindow(search);
   const projects = useProjects();
   const summary = projects.data;
+  const { data: sources } = useQuery({ queryKey: ["sources"], queryFn: fetchSources });
   const remembered = useLastProject();
   const queryClient = useQueryClient();
 
@@ -99,18 +101,21 @@ export function DashboardPage() {
     : range;
   const kpis = useMemo(() => (data ? deriveKpis(data) : null), [data]);
   const loading = !ready || report.isPending;
-  // Platforms come from the resolved scope (projects loaded, remembered project
-  // restored) and then from the report; never from a default list.
-  const platforms = useMemo(() => platformScope({
-    resolved: restore === "done" && (Boolean(summary) || projects.isError),
+  const scopeResolved = restore === "done" && scope.projectKnown && (Boolean(summary) || projects.isError);
+  const platforms = reportPlatforms({
+    resolved: scopeResolved,
     scoped: scope.scoped,
     projectsFailed: projects.isError,
     accounts: scope.effective,
-    projectAccounts: scope.projectAccounts,
     filter: search.platform,
     reported: data ? data.sources.map((source) => source.platform) : null,
-    scopeName: search.project === UNASSIGNED ? "the unassigned accounts" : "this project",
-  }), [restore, summary, projects.isError, scope.scoped, scope.effective, scope.projectAccounts, search.platform, search.project, data]);
+  });
+  const choices = scopeResolved ? selectablePlatforms({
+    projectAccounts: summary ? scope.projectAccounts : undefined,
+    scoped: scope.scoped,
+    sources,
+    reported: data?.sources,
+  }) : null;
 
   function update(next: DashboardSearch) {
     void navigate({ search: next, replace: true });
@@ -149,20 +154,11 @@ export function DashboardPage() {
         <DashboardFilters
           range={shown}
           includesToday={data?.includesToday === true}
-          platform={search.platform}
           today={today}
           onPreset={(preset) =>
             update({ ...keep, platform: search.platform, ...(preset === "30d" ? {} : { range: preset }) })
           }
           onCustom={(start, end) => update({ ...keep, platform: search.platform, start, end })}
-          platformOptions={platforms.toggle}
-          onPlatform={(platform) => {
-            const { platform: _previous, accounts: _accounts, ...rest } = search;
-            // Keep only the picked accounts that exist on the new platform.
-            const accounts = scope.accountIds.filter((id) =>
-              !platform || scope.projectAccounts.find((account) => account.id === id)?.platform === platform);
-            update({ ...rest, ...(platform ? { platform } : {}), ...(accounts.length ? { accounts: accounts.join(",") } : {}) });
-          }}
           accountFilter={
             summary && (scope.filterable.length > 1 || scope.accountIds.length > 0) ? (
               <AccountFilter
@@ -174,28 +170,31 @@ export function DashboardPage() {
           }
         />
 
+        <DashboardPlatforms
+          choices={choices}
+          selected={search.platform}
+          report={data}
+          sources={sources}
+          onChange={(platform) => {
+            const { platform: _previous, accounts: _accounts, ...rest } = search;
+            // Keep only the picked accounts that exist on the new platform.
+            const accounts = scope.accountIds.filter((id) =>
+              !platform || scope.projectAccounts.find((account) => account.id === id)?.platform === platform);
+            update({ ...rest, ...(platform ? { platform } : {}), ...(accounts.length ? { accounts: accounts.join(",") } : {}) });
+          }}
+        />
+
         {scope.empty && summary ? (
           <EmptyScope
             summary={summary}
             project={search.project}
             platformFiltered={Boolean(search.platform)}
-            onShowAllPlatforms={() => update({ ...search, platform: undefined })}
           />
         ) : (
           <>
-            {report.isError && ready ? null : (
-              <SourceStatusStrip
-                report={data}
-                platforms={platforms.visible}
-                loading={loading}
-                onRetry={() => void report.refetch()}
-                retrying={report.isFetching}
-              />
-            )}
+            {data && data.status !== "not_configured" ? <SourceNotice report={data} sources={sources} /> : null}
 
-            {data && data.status !== "not_configured" ? <SourceNotice report={data} /> : null}
-
-            <KpiCards kpis={kpis} platforms={platforms.visible ?? []} loading={loading || platforms.visible === null} />
+            <KpiCards kpis={kpis} platforms={platforms ?? []} loading={loading || platforms === null} />
 
             <CampaignTable
               state={tableState({ ...report, isPending: loading, isError: ready && report.isError }, data, shown.start, shown.end)}
@@ -267,12 +266,10 @@ function EmptyScope({
   summary,
   project,
   platformFiltered,
-  onShowAllPlatforms,
 }: {
   summary: ProjectsSummary;
   project: string | undefined;
   platformFiltered: boolean;
-  onShowAllPlatforms: () => void;
 }) {
   const name = scopeLabel(summary, project) ?? "This project";
   const admin = summary.role === "admin";
@@ -282,8 +279,7 @@ function EmptyScope({
         kind="filtered"
         variant="card"
         title="No ad accounts on this platform"
-        description={`${name} has ad accounts only on the other platform.`}
-        action={<Button variant="outline" onClick={onShowAllPlatforms}>Show all platforms</Button>}
+        description={`Choose All to see the ad accounts in ${name}.`}
       />
     );
   }
@@ -303,7 +299,7 @@ function EmptyScope({
       variant="card"
       title={`No ad accounts in ${name} yet`}
       description={admin
-        ? "Assign the Google Ads and Meta Ads accounts of this brand or client to the project; the report then covers only them."
+        ? "Assign this brand or client’s ad accounts to the project to see them in its report."
         : "A workspace admin assigns ad accounts to projects. Until then this project has no report."}
       action={admin ? (
         <Button nativeButton={false} render={<Link to="/projects" />}>Assign accounts</Button>
@@ -357,11 +353,11 @@ function tableState(
           title={chooser ? `Choose the ${label} accounts to report on` : "Connect an ad platform"}
           description={chooser
             ? `${label} is connected, but no ad account is selected for this workspace yet, so no report was requested.`
-            : "No ad platform is connected to this workspace yet, so no report was requested. Connect Google Ads or Meta Ads to see live campaign figures."}
+            : "No ad platform is connected to this workspace yet, so no report was requested. Connect an ad platform to see live campaign figures."}
           action={
             <Button
               nativeButton={false}
-              render={<Link to={chooser ? (chooser.platform === "google" ? "/sources/google/accounts" : "/sources/meta/accounts") : "/sources"} />}
+              render={<Link to={chooser ? SOURCE_PATHS[chooser.platform].accounts : "/sources"} />}
             >
               {chooser ? "Choose accounts" : "Go to Sources"}
             </Button>

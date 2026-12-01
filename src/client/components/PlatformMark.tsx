@@ -18,7 +18,7 @@ export function PlatformMark({
     <span
       className={cn(
         "inline-flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] leading-none font-semibold",
-        platform === "google" ? "bg-google/12 text-google" : "bg-meta/12 text-meta",
+        { google: "bg-google/12 text-google", meta: "bg-meta/12 text-meta", x: "bg-muted text-foreground" }[platform],
         className,
       )}
       role={decorative ? undefined : "img"}
@@ -26,7 +26,7 @@ export function PlatformMark({
       aria-label={decorative ? undefined : PLATFORM_LABEL[platform]}
       title={decorative ? undefined : PLATFORM_LABEL[platform]}
     >
-      {platform === "google" ? "G" : "M"}
+      {{ google: "G", meta: "M", x: "X" }[platform]}
     </span>
   );
 }

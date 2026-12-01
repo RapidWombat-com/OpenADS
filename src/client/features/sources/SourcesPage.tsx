@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
@@ -7,6 +8,7 @@ import { Button } from "@/client/components/ui/button";
 import { AppShell } from "@/client/layout/AppShell";
 import { fetchSources, SourcesError, type ConnectResult, type MetaConnectResult } from "@/client/lib/sources";
 import { GoogleAdsCard } from "./GoogleAdsCard";
+import { SourceCard } from "./SourceCard";
 import { MetaAdsCard } from "./MetaAdsCard";
 import { PendingSwitchCard } from "./PendingSwitchCard";
 
@@ -152,7 +154,7 @@ export function SourcesPage() {
           />
         ) : null}
 
-        {data && (data.google.available || data.meta.available) && !data.workspace ? (
+        {data && (data.google.available || data.meta.available || data.x.available) && !data.workspace ? (
           <Alert variant="info">
             <Info aria-hidden />
             <AlertTitle>This workspace is not set up yet</AlertTitle>
@@ -182,6 +184,17 @@ export function SourcesPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <GoogleAdsCard summary={data} loading={sources.isPending} />
             <MetaAdsCard summary={data} loading={sources.isPending} />
+            <SourceCard platform="x" title="X Ads"
+              badge={!data ? null : !data.x.available ? "setup" : data.x.connection ? "connected" : "not_connected"}
+              actions={<Button variant="outline" nativeButton={false} render={<Link to="/sources/x" />}>
+                {data?.workspace?.role !== "admin" ? "View X Ads" : data.x.connection ? "Manage X Ads" : "Set up X Ads"}
+              </Button>}>
+              <p className="text-muted-foreground">
+                {data?.x.connection
+                  ? `${data.x.connection.selectedAccounts} selected · ${data.x.connection.eligibleAccounts} available to select`
+                  : "Connect an approved X app to read campaign performance."}
+              </p>
+            </SourceCard>
           </div>
         )}
       </div>

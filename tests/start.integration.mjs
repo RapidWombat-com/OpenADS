@@ -168,7 +168,7 @@ test('built Start dispatch and assets retain Access and reporting contracts', as
       assert.equal(json.status, 200);
       assert.deepEqual(await json.json(), {
         service: 'OpenADS', reporting: '/api/campaigns.json',
-        filters: ['platform=google|meta', 'start=YYYY-MM-DD', 'end=YYYY-MM-DD', 'project=<id>|unassigned', 'account=<id> (repeatable)'],
+        filters: ['platform=google|meta|x', 'start=YYYY-MM-DD', 'end=YYYY-MM-DD', 'project=<id>|unassigned', 'account=<id> (repeatable)'],
         projects: '/api/projects.json',
         note: 'Live read-only reporting. Provider availability is reported independently; unavailable sources have no totals.',
       });
@@ -232,6 +232,7 @@ test('built Start dispatch and assets retain Access and reporting contracts', as
       assert.deepEqual(summaryBefore, {
         workspace: null, google: { available: true, clientSource: 'deployment', canSetUp: false, connection: null },
         meta: { available: true, appSource: 'deployment', canSetUp: false, conversion: { value: 'purchase', source: 'default' }, connection: null },
+        x: { available: true, connection: null, accounts: [], maxSelected: 25 },
       });
       const earlyMeta = await worker.fetch(postRequest('/api/oauth/meta/start', { as: memberAssertion }), { ...env, ...providers }, context);
       assert.equal(earlyMeta.status, 403);
@@ -621,6 +622,84 @@ test('built Start dispatch and assets retain Access and reporting contracts', as
       const report = await (await worker.fetch(request('/api/campaigns.json?platform=meta&start=2026-11-13&end=2026-11-19'), instanceEnv, context)).json();
       assert.equal(report.sources[0].detail, 'setup_required');
       assert.equal(report.totals, null);
+    });
+
+    await t.test('built X routes connect two accounts and enforce project scope', async () => {
+      const xFetch = globalThis.fetch;
+      const calls = [];
+      const credentials = {
+        consumerKey: 'fixture-x-consumer-key', consumerSecret: 'fixture-x-consumer-secret',
+        accessToken: 'fixture-x-user-token', accessTokenSecret: 'fixture-x-user-secret',
+      };
+      globalThis.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.hostname !== 'ads-api.x.com') return xFetch(input, init);
+        calls.push(url.pathname);
+        assert.equal(init.method, 'GET');
+        assert.equal(init.redirect, 'manual');
+        assert.match(new Headers(init.headers).get('Authorization'), /^OAuth /);
+        if (url.pathname === '/12/accounts') {
+          const id = url.searchParams.has('cursor') ? 'xbeta' : 'xalpha';
+          return Response.json({
+            data: [{ id, name: id, timezone: 'UTC', approval_status: 'ACCEPTED', deleted: false }],
+            next_cursor: id === 'xalpha' ? 'second-page' : null,
+          });
+        }
+        if (url.pathname === '/12/stats/accounts/xalpha/active_entities') {
+          assert.equal(url.searchParams.get('entity'), 'CAMPAIGN');
+          return Response.json({ request: { params: {} }, data: [
+            { entity_id: 'camp3', activity_start_time: '2026-11-14T10:00:00Z', activity_end_time: '2026-11-14T11:30:00Z', placements: ['ALL_ON_TWITTER'] },
+            { entity_id: 'camp9', activity_start_time: '2026-10-01T10:00:00Z', activity_end_time: '2026-10-01T11:30:00Z', placements: ['ALL_ON_TWITTER'] },
+          ] });
+        }
+        if (url.pathname === '/12/accounts/xalpha/campaigns') {
+          assert.equal(url.searchParams.get('campaign_ids'), 'camp3');
+          assert.equal(url.searchParams.get('with_deleted'), 'true');
+          return Response.json({ data: [{ id: 'camp3', name: 'Test campaign', currency: 'EUR', entity_status: 'ACTIVE' }], next_cursor: null });
+        }
+        assert.equal(url.pathname, '/12/stats/accounts/xalpha');
+        return Response.json({ data: [{ id: 'camp3', id_data: [{ segment: null,
+          metrics: { impressions: [20], clicks: [3], billed_charge_local_micro: [2_500_000] } }] }] });
+      };
+      try {
+        const xEnv = { ...env, DB: createTestD1().db };
+        const page = await worker.fetch(request('/sources/x', { Accept: 'text/html' }), xEnv, context);
+        assert.equal(page.status, 200);
+        secured(page);
+        assert.match(await page.text(), /X Ads/);
+        const memberSetup = await worker.fetch(postRequest('/api/sources/x/setup', { body: credentials, as: memberAssertion }), xEnv, context);
+        assert.equal(memberSetup.status, 403);
+        assert.equal(calls.length, 0);
+        const setup = await worker.fetch(postRequest('/api/sources/x/setup', { body: credentials }), xEnv, context);
+        assert.equal(setup.status, 200);
+        secured(setup);
+        const setupText = await setup.text();
+        for (const value of Object.values(credentials)) assert.ok(!setupText.includes(value));
+        assert.deepEqual(JSON.parse(setupText).accounts.map(account => account.id), ['xalpha', 'xbeta']);
+        assert.equal((await worker.fetch(postRequest('/api/sources/x/accounts', { body: { accountIds: ['xalpha', 'xbeta'] } }), xEnv, context)).status, 200);
+        const { accounts } = await (await worker.fetch(request('/api/projects.json'), xEnv, context)).json();
+        const [alpha, beta] = ['xalpha', 'xbeta'].map(id => accounts.find(account => account.customerId === id));
+        const assigned = await worker.fetch(postRequest('/api/projects/apply', {
+          body: { groups: [{ name: 'First', accountIds: [alpha.id] }, { name: 'Second', accountIds: [beta.id] }] },
+        }), xEnv, context);
+        const { projects } = await assigned.json();
+        const project = projects.find(item => item.name === 'First');
+        const report = await worker.fetch(request(
+          `/api/campaigns.json?platform=x&project=${project.id}&start=2026-11-13&end=2026-11-15`,
+          { 'Cf-Access-Jwt-Assertion': memberAssertion },
+        ), xEnv, context);
+        assert.equal(report.status, 200);
+        secured(report);
+        const data = await report.json();
+        assert.equal(data.campaigns.length, 1);
+        assert.equal(data.campaigns[0].connectedAccountId, alpha.id);
+        assert.equal(data.campaigns[0].platformConversions, null);
+        assert.deepEqual(data.totals.spendByCurrency, [{ currency: 'EUR', spendMinor: 250 }]);
+        assert.deepEqual(calls, ['/12/accounts', '/12/accounts', '/12/stats/accounts/xalpha/active_entities',
+          '/12/accounts/xalpha/campaigns', '/12/stats/accounts/xalpha']);
+      } finally {
+        globalThis.fetch = xFetch;
+      }
     });
 
     await t.test('authorized static asset bytes pass only after Access', async () => {

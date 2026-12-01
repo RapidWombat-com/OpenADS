@@ -64,7 +64,7 @@ off-canvas sidebar that becomes a sheet below 768px. Ported files name their
 origin; see `THIRD_PARTY_NOTICES.md`. Primary actions use the green primary.
 
 - Filters live in the URL: `range=7d|90d` (30 days is the default and is
-  omitted), or `start`/`end` for a custom window, `platform=google|meta`,
+  omitted), or `start`/`end` for a custom window, `platform=google|meta|x`,
   `project=<id>|unassigned` and `accounts=<id>,<id>` (connected-account ids).
   `validateSearch` drops invalid values and the router redirects to the
   canonical URL. Presets are requested as `days=N`: the API ends them on the
@@ -167,13 +167,13 @@ origin; see `THIRD_PARTY_NOTICES.md`. Primary actions use the green primary.
   `src/client/lib/metricHelp.ts`, with the formula and the platform field
   (e.g. Meta clicks are the Insights `clicks` field: all clicks, not just link
   clicks). The `?` never triggers the header's sort button.
-- Platforms in view come from the resolved scope, never from a default list:
-  until the projects list and the remembered project are resolved, and until
-  the report and `/api/sources.json` have loaded, the source strip shows unnamed
-  skeleton pills and the KPI cards skeletons, so a Meta-only project never
-  flashes a Google Ads pill on reload. In a project, the platform toggle
-  disables platforms with no accounts there ("No Google Ads accounts in this
-  project" tooltip); it is disabled while the scope loads.
+- The Overview platform control shows **All** and providers with selected,
+  eligible accounts in the resolved project scope. It waits for the projects
+  list and remembered project, then shows status on each provider button.
+  Hover or use the arrow keys to read its status tooltip. Live status comes
+  from the current report. Partial reports and reconnect notices still appear
+  alongside the report. A workspace admin sees **Connect X Ads** when the
+  instance has an encryption key and the workspace has no saved X grant.
 - `/sources/google/setup`: the Google Ads setup wizard (instance admins). Seven
   steps — project ID, enable the API, Explorer access, Google Auth Platform
   (branding, audience/test users/publish, data access), OAuth client, paste
@@ -749,12 +749,12 @@ errors are sanitized alike.
 
 - `GET /` returns the dashboard HTML when `Accept` includes `text/html`, and
   otherwise an authenticated JSON entry describing the reporting endpoint.
-- `GET /api/campaigns.json` accepts only `platform=google|meta`,
+- `GET /api/campaigns.json` accepts only `platform=google|meta|x`,
   `start=YYYY-MM-DD`, `end=YYYY-MM-DD`, `days=1…93` (without start/end),
   `project=<id>|unassigned` and
   `account=<connected_account id>` (repeatable, at most 50, no repeats);
-  omitted platform selects both, omitted project/account every selected
-  account (unchanged behaviour).
+  omitted platform selects all connected providers and omitted project/account
+  selects every selected account.
 - Project and account filters (additive): ids are lowercase UUIDs, checked
   against the requester's workspace before any provider call — a project that
   is not one of its projects, an account that is not one of its connected
@@ -967,3 +967,12 @@ Those require separate parent-authorized live validation, including a real
 consent with the production OAuth client and a seven-day report checked
 against the Google Ads UI in the account timezone. No commit, push or
 deployment is performed by this conversion.
+
+## X Ads v1
+
+The [operator guide](SELF_HOSTING_X_ADS.md) covers credentials, account access, limits and live verification. The app uses only authenticated GET requests against the documented Ads API v12 endpoints. Tests inject an upstream `fetch` and use synthetic credentials.
+
+- `/sources/x` manages one workspace grant. `GET /api/sources/x/accounts` returns role, saved state, and discovered account IDs and names. `POST /api/sources/x/setup` accepts `{ consumerKey, consumerSecret, accessToken, accessTokenSecret }`. `POST /api/sources/x/discover` repeats discovery. `POST /api/sources/x/accounts` accepts `{ accountIds }` with up to 25 unique X account IDs. An empty array clears selection. `POST /api/sources/x/disconnect` removes the X connection and its child rows. Every write requires workspace admin membership and the configured same-origin check.
+- Migration `0008_x_ads.sql` adds `x_ads` to the connection table and allows lowercase base-36 account IDs for X. It copies existing connection, connected account, project assignment and pending reconnect rows before replacing the tables. OAuth state remains Google/Meta only. The four X credentials share one AES-GCM grant, authenticated to the workspace and connection. Connections are updated only after full discovery. The latest confirmed discovery preserves account UUIDs, project links and the current selection.
+- `GET /api/campaigns.json?platform=x` uses the same scoped report path and account UUID filters as the other providers. X campaign identity is platform plus provider account ID plus campaign ID. Currency comes from campaign metadata. X conversions are `null`. CSV adds placement coverage when it contains X rows. The X campaign detail route returns a fixed unsupported response.
+- An upgrade test seeds a database through migration `0007`, runs `0008` with foreign keys enabled and checks data, cross-workspace constraints and delete cascades. `tests/x-ads.test.ts` exercises signing, account discovery/selection, projects, API reporting, failure isolation and the export. `npm run test:integration` also exercises the built Worker with a mocked X upstream.

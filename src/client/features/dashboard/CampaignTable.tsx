@@ -60,6 +60,8 @@ import {
   type SortDirection,
   type SortKey,
 } from "@/client/lib/report";
+import { hasCampaignDetail } from "@/lib/providers/types";
+import { campaignKey } from "@/client/lib/report";
 import { CampaignDetailPanel } from "./CampaignDetailPanel";
 
 export type CampaignTableState =
@@ -67,9 +69,6 @@ export type CampaignTableState =
   | { kind: "rows"; rows: Campaign[] }
   /** Nothing to list; the caller explains why. */
   | { kind: "message"; message: ReactNode };
-
-/** The row key used in `expanded=<platform:campaignId>`. */
-export const rowKey = (row: Pick<Campaign, "platform" | "id">) => `${row.platform}:${row.id}`;
 
 const SKELETON_ROWS = 6;
 
@@ -85,7 +84,7 @@ export function CampaignTable({
   detailScope,
 }: {
   state: CampaignTableState;
-  /** `platform:campaignId` of the open row, if any. */
+  /** Composite identity of the open row. */
   expanded?: string;
   onExpandedChange: (key: string | undefined) => void;
   /** The report's window and project, sent with the detail request. */
@@ -239,13 +238,17 @@ export function CampaignTable({
                   </TableRow>
                 ))
               : visible.map((row) => {
-                  const key = rowKey(row);
-                  const open = expanded === key;
-                  const panelId = `campaign-detail-${row.platform}-${row.id}`;
-                  const canExpand = Boolean(row.connectedAccountId);
-                  const toggle = () => onExpandedChange(open ? undefined : key);
+                  const key = campaignKey(row);
+                  const detailPlatform = hasCampaignDetail(row.platform) ? row.platform : null;
+                  const canExpand = detailPlatform !== null && Boolean(row.connectedAccountId);
+                  const legacyKey = `${row.platform}:${row.id}`;
+                  const detailKey = row.connectedAccountId ? `${row.platform}:${row.connectedAccountId}:${row.id}` : legacyKey;
+                  const open = canExpand && (expanded === detailKey || (expanded === legacyKey
+                    && rows?.filter(item => item.platform === row.platform && item.id === row.id).length === 1));
+                  const panelId = `campaign-detail-${key}`;
+                  const toggle = () => onExpandedChange(open ? undefined : detailKey);
                   return (
-                    <Fragment key={`${row.platform}:${row.accountId ?? ""}:${row.id}`}>
+                    <Fragment key={key}>
                       <TableRow
                         data-state={open ? "selected" : undefined}
                         className={cn("group/row", canExpand && "cursor-pointer", open && "border-b-0")}
@@ -288,14 +291,14 @@ export function CampaignTable({
                           <OpenAction row={row} open={open} />
                         </TableCell>
                       </TableRow>
-                      {open && canExpand ? (
+                      {open && detailPlatform ? (
                         <TableRow className="hover:bg-transparent">
                           <TableCell colSpan={span} className="p-0 first:pl-0 last:pr-0" id={panelId}>
                             <div className="sticky left-0 w-[100cqw]">
                               <CampaignDetailPanel
                               row={row}
                               query={{
-                                platform: row.platform, campaignId: row.id, account: row.connectedAccountId!,
+                                platform: detailPlatform, campaignId: row.id, account: row.connectedAccountId!,
                                   start: detailScope.start, end: detailScope.end, project: detailScope.project,
                                 }}
                               />

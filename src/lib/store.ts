@@ -5,7 +5,8 @@
 import { asciiLower } from './access.ts';
 
 export type Role = 'admin' | 'member';
-export type Provider = 'google_ads' | 'meta_ads';
+export type OAuthProvider = 'google_ads' | 'meta_ads';
+export type Provider = OAuthProvider | 'x_ads';
 /** `expired`: Meta's long-lived token (or its data access) reached its expiry. */
 export type ConnectionStatus = 'active' | 'revoked' | 'error' | 'expired';
 
@@ -104,7 +105,7 @@ export async function getConnection(db: D1Database, workspaceId: string, provide
 export interface NewConnection {
   readonly id: string;
   readonly workspaceId: string;
-  readonly provider: Provider;
+  readonly provider: OAuthProvider;
   readonly subject: string;
   readonly email: string | null;
   readonly name?: string | null;
@@ -150,7 +151,7 @@ export const PENDING_CONNECTION_TTL_MS = 10 * 60_000;
 export interface PendingConnectionRow {
   readonly id: string;
   readonly workspaceId: string;
-  readonly provider: Provider;
+  readonly provider: OAuthProvider;
   readonly replacesConnectionId: string;
   readonly replacesSubject: string;
   readonly subject: string;
@@ -167,7 +168,7 @@ export interface PendingConnectionRow {
 }
 
 interface PendingConnectionRecord {
-  id: string; workspace_id: string; provider: Provider; replaces_connection_id: string; replaces_subject: string;
+  id: string; workspace_id: string; provider: OAuthProvider; replaces_connection_id: string; replaces_subject: string;
   provider_subject: string; provider_email: string | null; provider_name: string | null; token_ciphertext: string;
   token_key_id: string; token_expires_at: number | null; discovery: string; created_by_email: string;
   created_at: number; expires_at: number;
@@ -203,7 +204,7 @@ export const asDiscovery = (value: readonly DiscoveredAccount[] | Discovery): Di
  * expired rows of every workspace are purged first.
  */
 export async function savePendingConnection(db: D1Database, value: {
-  id: string; workspaceId: string; provider: Provider; replacesConnectionId: string; replacesSubject: string;
+  id: string; workspaceId: string; provider: OAuthProvider; replacesConnectionId: string; replacesSubject: string;
   subject: string; email: string | null; name: string | null; ciphertext: string; keyId: string;
   tokenExpiresAt: number | null; discovery: Discovery; createdByEmail: string;
 }, now = Date.now()): Promise<void> {
@@ -223,7 +224,7 @@ export async function savePendingConnection(db: D1Database, value: {
 
 /** The unexpired pending change of (workspace, provider), if any; expired rows are purged (ciphertext included). */
 export async function getPendingConnection(
-  db: D1Database, workspaceId: string, provider: Provider, now = Date.now(),
+  db: D1Database, workspaceId: string, provider: OAuthProvider, now = Date.now(),
 ): Promise<PendingConnectionRow | null> {
   await db.prepare('DELETE FROM pending_connection WHERE expires_at <= ?').bind(now).run();
   const row = await db.prepare('SELECT * FROM pending_connection WHERE workspace_id = ? AND provider = ? AND expires_at > ?')
@@ -236,7 +237,7 @@ export async function getPendingConnection(
  * a second confirm or cancel finds nothing. Null when absent or expired.
  */
 export async function takePendingConnection(
-  db: D1Database, workspaceId: string, provider: Provider, id: string, now = Date.now(),
+  db: D1Database, workspaceId: string, provider: OAuthProvider, id: string, now = Date.now(),
 ): Promise<PendingConnectionRow | null> {
   const { results } = await db.prepare(`DELETE FROM pending_connection WHERE workspace_id = ? AND provider = ? AND id = ?
     RETURNING *`).bind(workspaceId, provider, id).all<PendingConnectionRecord>();
@@ -245,7 +246,7 @@ export async function takePendingConnection(
 }
 
 /** Discards any pending change of (workspace, provider). */
-export async function deletePendingConnection(db: D1Database, workspaceId: string, provider: Provider): Promise<void> {
+export async function deletePendingConnection(db: D1Database, workspaceId: string, provider: OAuthProvider): Promise<void> {
   await db.prepare('DELETE FROM pending_connection WHERE workspace_id = ? AND provider = ?').bind(workspaceId, provider).run();
 }
 
@@ -259,7 +260,7 @@ export async function deletePendingConnection(db: D1Database, workspaceId: strin
  * `previousSubject`. Returns whether the change was applied.
  */
 export async function switchConnectionIdentity(db: D1Database, value: {
-  workspaceId: string; provider: Provider; connectionId: string; previousSubject: string;
+  workspaceId: string; provider: OAuthProvider; connectionId: string; previousSubject: string;
   subject: string; email: string | null; name: string | null; ciphertext: string; keyId: string;
   tokenExpiresAt: number | null; createdByEmail: string; keepCustomerIds: readonly string[];
 }, now = Date.now()): Promise<boolean> {
@@ -604,7 +605,7 @@ export const OAUTH_STATE_TTL_MS = 10 * 60_000;
 export interface OAuthStateRow {
   readonly workspaceId: string;
   readonly email: string;
-  readonly provider: Provider;
+  readonly provider: OAuthProvider;
   /** Google's PKCE verifier; null for Meta (confidential web flow without PKCE). */
   readonly codeVerifier: string | null;
   readonly expiresAt: number;
@@ -612,7 +613,7 @@ export interface OAuthStateRow {
 
 /** One pending authorization per (workspace, email, provider); expired rows are purged. */
 export async function createOAuthState(db: D1Database, value: {
-  stateHash: string; workspaceId: string; email: string; provider: Provider; codeVerifier: string | null;
+  stateHash: string; workspaceId: string; email: string; provider: OAuthProvider; codeVerifier: string | null;
 }, now = Date.now()): Promise<void> {
   await db.batch([
     db.prepare('DELETE FROM oauth_state WHERE expires_at <= ?').bind(now),
@@ -628,7 +629,7 @@ export async function createOAuthState(db: D1Database, value: {
 export async function consumeOAuthState(db: D1Database, stateHash: string): Promise<OAuthStateRow | null> {
   const { results } = await db.prepare(`DELETE FROM oauth_state WHERE state_hash = ?
     RETURNING workspace_id, email, provider, code_verifier, expires_at`).bind(stateHash)
-    .all<{ workspace_id: string; email: string; provider: Provider; code_verifier: string | null; expires_at: number }>();
+    .all<{ workspace_id: string; email: string; provider: OAuthProvider; code_verifier: string | null; expires_at: number }>();
   const row = results[0];
   return row ? {
     workspaceId: row.workspace_id, email: row.email, provider: row.provider,

@@ -1,7 +1,7 @@
 // Client view of GET /api/campaigns/<platform>/<campaignId>.json (docs/dev.md):
 // one campaign's facts, totals, daily trend and top ad sets / ad groups,
 // requested when its row is expanded. Only fixed messages reach the UI.
-import type { CampaignStatus, Platform } from './report.ts';
+import type { CampaignStatus, DetailPlatform } from '../../lib/providers/types.ts';
 
 /** `spendMicros`: exact integer micros (major unit × 10^6); sum as integers, round only for display. */
 export interface DailyPoint { date: string; impressions: number; clicks: number; spendMicros: number; conversions: number }
@@ -10,7 +10,7 @@ export interface BreakdownRow {
   impressions: number; clicks: number; spendMinor: number; conversions: number;
 }
 export interface CampaignDetail {
-  platform: Platform;
+  platform: DetailPlatform;
   id: string;
   name: string;
   currency: string;
@@ -30,7 +30,7 @@ export interface CampaignDetail {
 }
 export interface CampaignDetailResponse {
   source: 'live';
-  platform: Platform;
+  platform: DetailPlatform;
   window: { start: string; end: string };
   account: { id: string; providerId: string; name: string | null; currency: string | null; timeZone: string | null };
   campaign: CampaignDetail;
@@ -67,7 +67,7 @@ function isDetail(value: unknown): value is CampaignDetailResponse {
 }
 
 export interface DetailQuery {
-  platform: Platform;
+  platform: DetailPlatform;
   campaignId: string;
   /** connected_account id. */
   account: string;

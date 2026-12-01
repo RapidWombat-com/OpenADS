@@ -7,17 +7,17 @@
 import { apiError, json, session, type AppContext } from './api.ts';
 import { googleCampaignDetail } from './google-ads/service.ts';
 import { metaCampaignDetail } from './meta-ads/service.ts';
-import { CampaignDetailError, type Platform } from './providers/types.ts';
+import { CampaignDetailError, hasCampaignDetail, isPlatform, type DetailPlatform } from './providers/types.ts';
 import { includesUnfinishedDay, isRecordId, parseWindow, ReportInputError } from './reporting.ts';
 import { listProjects, listWorkspaceAccounts, type Provider } from './store.ts';
 
 const KEYS = new Set(['account', 'start', 'end', 'project']);
-const PROVIDER: Record<Platform, Provider> = { google: 'google_ads', meta: 'meta_ads' };
-const LABEL: Record<Platform, string> = { google: 'Google Ads', meta: 'Meta Ads' };
+const PROVIDER: Record<DetailPlatform, Provider> = { google: 'google_ads', meta: 'meta_ads' };
+const LABEL: Record<DetailPlatform, string> = { google: 'Google Ads', meta: 'Meta Ads' };
 const NOT_FOUND = () => apiError('Campaign not found.', 404);
 
 export interface DetailRequest {
-  readonly platform: Platform;
+  readonly platform: DetailPlatform;
   readonly campaignId: string;
   readonly account: string;
   readonly project: string | null;
@@ -27,7 +27,7 @@ export interface DetailRequest {
 
 /** Validates the path and query; null for a path that names no campaign (404). Throws ReportInputError (400). */
 export function parseDetailRequest(platform: string, campaignId: string, params: URLSearchParams, now: Date): DetailRequest | null {
-  if ((platform !== 'google' && platform !== 'meta') || !/^[1-9]\d{0,19}$/.test(campaignId)) return null;
+  if ((!isPlatform(platform) || !hasCampaignDetail(platform)) || !/^[1-9]\d{0,19}$/.test(campaignId)) return null;
   const seen = new Set<string>();
   for (const key of params.keys()) {
     if (!KEYS.has(key)) throw new ReportInputError('Only account, start, end and project query parameters are supported.');
@@ -47,6 +47,7 @@ export function parseDetailRequest(platform: string, campaignId: string, params:
 export async function campaignDetailResponse(
   ctx: AppContext, url: URL, platform: string, campaignId: string,
 ): Promise<Response> {
+  if (platform === 'x') return apiError('Campaign drill-down is unavailable for X Ads.', 404);
   let request: DetailRequest | null;
   try {
     request = parseDetailRequest(platform, campaignId, url.searchParams, new Date(ctx.now()));

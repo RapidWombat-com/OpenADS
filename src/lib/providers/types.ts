@@ -1,4 +1,9 @@
-export type Platform = 'google' | 'meta';
+export const PLATFORMS = ['google', 'meta', 'x'] as const;
+export type Platform = typeof PLATFORMS[number];
+export type DetailPlatform = Exclude<Platform, 'x'>;
+export const X_PLACEMENT = 'ALL_ON_TWITTER';
+export const isPlatform = (value: unknown): value is Platform => PLATFORMS.some(platform => platform === value);
+export const hasCampaignDetail = (platform: Platform): platform is DetailPlatform => platform === 'google' || platform === 'meta';
 export interface DateWindow { start: string; end: string }
 /**
  * Delivery status, normalized: Google `campaign.status` (ENABLED/PAUSED/REMOVED)
@@ -14,8 +19,8 @@ export interface CampaignRow {
   impressions: number;
   clicks: number;
   spendMinor: number;
-  platformConversions: number;
-  /** The connected account that reported the row (Google customer ID / Meta ad account ID). */
+  platformConversions: number | null;
+  /** The connected account that reported the row (provider account ID). */
   accountId?: string;
   accountName?: string | null;
   /** connected_account id of that account: what the campaign detail endpoint's `account=` takes. */
@@ -46,7 +51,7 @@ export interface BreakdownRow {
 
 /** Facts, totals, daily trend and top ad sets / ad groups of one campaign over a window. */
 export interface CampaignDetail {
-  platform: Platform;
+  platform: DetailPlatform;
   id: string;
   name: string;
   currency: string;
@@ -97,7 +102,8 @@ export interface AccountReport {
  * not_connected / no_accounts_selected (not_configured), reconnect_required and
  * setup_required (unavailable; the instance's provider setup needs a fix).
  */
-export type SourceDetail = 'not_connected' | 'no_accounts_selected' | 'reconnect_required' | 'setup_required';
+export type SourceDetail = 'not_connected' | 'no_accounts_selected' | 'reconnect_required' | 'setup_required'
+  | 'report_limit' | 'timezone_unsupported' | 'rate_limited' | 'account_access_changed';
 /**
  * The setup-wizard problem behind setup_required: the OAuth client / Meta app is
  * missing (`client_missing`) or rejected, the Google Ads API is not enabled, or

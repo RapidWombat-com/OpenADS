@@ -9,7 +9,7 @@ import {
   campaignLink, googleAccountCampaignsUrl, metaAdSetUrl, metaCampaignUrl,
 } from '../src/client/lib/deepLinks.ts';
 import { METRIC_HELP, type MetricKey } from '../src/client/lib/metricHelp.ts';
-import { platformScope } from '../src/client/lib/platforms.ts';
+import { reportPlatforms } from '../src/client/lib/platforms.ts';
 import {
   campaignValue, conversionRateOf, costPerConversionOf, cpmOf, frequencyOf, sortCampaigns, type Campaign,
 } from '../src/client/lib/report.ts';
@@ -133,29 +133,20 @@ test('metric help: every metric shown anywhere has one shared, plain definition'
 
 test('scope-derived platforms: a Meta-only project never names Google, even before data', () => {
   const metaOnly = [{ platform: 'meta' as const }];
-  const base = { scoped: true, accounts: metaOnly, projectAccounts: metaOnly, filter: undefined, reported: null };
-  // Projects or the remembered project not resolved yet: nothing is named, the toggle waits.
-  const pending = platformScope({ ...base, resolved: false });
-  assert.equal(pending.visible, null);
-  assert.deepEqual(pending.toggle.google, { enabled: false, hint: null });
+  const base = { scoped: true, accounts: metaOnly, filter: undefined, reported: null };
+  // Projects or the remembered project not resolved yet: nothing is named.
+  assert.equal(reportPlatforms({ ...base, resolved: false }), null);
   // Resolved: the project's platforms only, before and after the report.
-  const resolved = platformScope({ ...base, resolved: true });
-  assert.deepEqual(resolved.visible, ['meta']);
-  assert.deepEqual(resolved.toggle.google, { enabled: false, hint: 'No Google Ads accounts in this project' });
-  assert.deepEqual(resolved.toggle.meta, { enabled: true, hint: null });
-  assert.deepEqual(platformScope({ ...base, resolved: true, reported: ['meta'] }).visible, ['meta']);
+  assert.deepEqual(reportPlatforms({ ...base, resolved: true }), ['meta']);
+  assert.deepEqual(reportPlatforms({ ...base, resolved: true, reported: ['meta'] }), ['meta']);
   // Even if a report listed Google, it is not in this scope.
-  assert.deepEqual(platformScope({ ...base, resolved: true, reported: ['google', 'meta'] }).visible, ['meta']);
+  assert.deepEqual(reportPlatforms({ ...base, resolved: true, reported: ['google', 'meta'] }), ['meta']);
   // Unscoped: both, as the API reports both; a filter narrows.
-  assert.deepEqual(platformScope({ ...base, scoped: false, resolved: true }).visible, ['google', 'meta']);
-  assert.deepEqual(platformScope({ ...base, scoped: false, resolved: true, filter: 'google' }).visible, ['google']);
+  assert.deepEqual(reportPlatforms({ ...base, scoped: false, resolved: true }), ['google', 'meta']);
+  assert.deepEqual(reportPlatforms({ ...base, scoped: false, resolved: true, filter: 'google' }), ['google']);
   // Projects failed for a scoped view: learn the platforms from the report only.
-  assert.equal(platformScope({ ...base, resolved: true, projectsFailed: true }).visible, null);
-  assert.deepEqual(platformScope({ ...base, resolved: true, projectsFailed: true, reported: ['meta'] }).visible, ['meta']);
-  // The toggle uses the whole project, not the platform-filtered accounts.
-  const both = [{ platform: 'google' as const }, { platform: 'meta' as const }];
-  const filtered = platformScope({ ...base, resolved: true, accounts: metaOnly, projectAccounts: both, filter: 'meta' });
-  assert.equal(filtered.toggle.google.enabled, true);
+  assert.equal(reportPlatforms({ ...base, resolved: true, projectsFailed: true }), null);
+  assert.deepEqual(reportPlatforms({ ...base, resolved: true, projectsFailed: true, reported: ['meta'] }), ['meta']);
 });
 
 test('campaign detail client: fixed messages only, path carries scope', async () => {
