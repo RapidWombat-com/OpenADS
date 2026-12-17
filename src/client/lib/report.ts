@@ -49,7 +49,7 @@ export interface Report {
   conversionNote: string;
 }
 
-export const PLATFORM_LABEL: Record<Platform, string> = { google: 'Google Ads', meta: 'Meta Ads', x: 'X Ads' };
+export const PLATFORM_LABEL: Record<Platform, string> = { google: 'Google Ads', meta: 'Meta Ads', x: 'X Ads', openai: 'OpenAI Ads' };
 
 export type ReportErrorKind = 'session' | 'input' | 'unavailable';
 

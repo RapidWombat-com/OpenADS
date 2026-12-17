@@ -32,6 +32,9 @@ export default defineConfig({
   },
   // Pre-bundled dependencies would bypass the transform above.
   optimizeDeps: { exclude: ['sonner'] },
+  environments: {
+    client: { build: { rolldownOptions: { output: { codeSplitting: false } } } },
+  },
   ssr: { noExternal: ['sonner'] },
   build: {
     // The CSP has no data: source; every asset must be a same-origin file.

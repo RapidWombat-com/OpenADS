@@ -39,6 +39,7 @@ export interface PendingSwitch {
 
 export interface SourcesSummary {
   workspace: { name: string; role: Role } | null;
+  openai?: { available: boolean; connection: { selectedAccounts: number; name: string; currency: string; timeZone: string; status: string } | null };
   x: XSource;
   /** available: this instance has a usable Google OAuth client (deployment env or setup wizard). */
   google: {

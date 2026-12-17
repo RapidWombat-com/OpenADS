@@ -24,5 +24,13 @@ The first command runs TypeScript checks and unit tests. The integration suite i
 ## Deploy and connect a source
 
 1. Follow the [Cloudflare deployment guide](SELF_HOSTING_CLOUDFLARE.md). If you are updating an instance, review its [upgrade instructions](SELF_HOSTING_CLOUDFLARE.md#upgrade-from-v001) before deploying.
-2. In **Sources**, follow the guide for [Google Ads](SELF_HOSTING_GOOGLE_ADS.md), [Meta Ads](SELF_HOSTING_META_ADS.md), or [X Ads](SELF_HOSTING_X_ADS.md).
+2. In **Sources**, follow the guide for [Google Ads](SELF_HOSTING_GOOGLE_ADS.md), [Meta Ads](SELF_HOSTING_META_ADS.md), [X Ads](SELF_HOSTING_X_ADS.md), or [OpenAI Ads](SELF_HOSTING_OPENAI_ADS.md).
 3. Choose the accounts you want to report on. Use **Projects** to group accounts by brand or client, then choose a project and platform in **Overview**.
+
+## Release candidate
+
+[Project reporting API design](reporting-api-proposal.md) · [Connect a client](reporting-api-setup.md) for v0.2.0 and later.
+
+[OpenAI Ads setup](SELF_HOSTING_OPENAI_ADS.md) is available from v0.2.0 onward.
+
+[Version 0.2.0 release notes and upgrade steps](releases/v0.2.0.md)

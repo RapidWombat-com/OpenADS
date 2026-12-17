@@ -151,6 +151,10 @@ test('probe classification: Access redirect passes, 200 fails, Worker-only gate 
   assert.equal(classifyProbe(403, null, '{"error":"Forbidden."}'), 'worker_gate');
   assert.equal(classifyProbe(403, null, '<html>Cloudflare Access</html>'), 'access');
   assert.equal(classifyProbe(503, null, '{"error":"Access is not configured."}'), 'access_not_configured');
+  const denial = JSON.stringify({ message: 'Forbidden. Access denied.', aud: 'report', status_code: 403 });
+  assert.equal(classifyProbe(403, null, denial, 'report'), 'access');
+  assert.equal(classifyProbe(403, null, denial, 'other'), 'worker_gate');
+  assert.equal(classifyProbe(401, null, '{"error":"Unauthorized."}', 'report'), 'worker_gate');
   assert.equal(classifyProbe(522, null, ''), 'other');
 });
 

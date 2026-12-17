@@ -1,6 +1,6 @@
 # Cloudflare self-hosting
 
-_For OpenADS 0.1.1. Deployment is manual, from your machine: the repository has
+_For OpenADS 0.2.0. Deployment is manual, from your machine: the repository has
 no CI/CD._
 
 Run your own OpenADS on Cloudflare Workers with one command. OpenADS has no
@@ -219,6 +219,11 @@ Google Ads → Set up Google Ads**. The wizard walks you through your own Google
 Cloud project and OAuth client (redirect URI
 `https://openads.example.com/api/oauth/google/callback`) and ends with **Connect
 Google Ads**. The same steps are in [the Google Ads guide](./SELF_HOSTING_GOOGLE_ADS.md).
+
+## Optional reporting client access (v0.2.0)
+
+Follow the [setup walkthrough](reporting-api-setup.md) to enable project reporting. Skip this step if you only use the dashboard.
+
 
 ## Verification checklist
 

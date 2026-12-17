@@ -10,6 +10,7 @@ import { ArrowRight, Info, Pencil, Plug, Plus, Sparkles, Trash2, X } from "lucid
 import { cn } from "cn";
 import { EmptyState } from "@/client/components/EmptyState";
 import { ErrorState } from "@/client/components/ErrorState";
+import { ReportingAccess, confirmReportChanges } from "./ReportingAccess";
 import { SaveStatus, type SaveState } from "@/client/components/SaveStatus";
 import { PlatformMark } from "@/client/components/PlatformMark";
 import { Alert, AlertDescription, AlertTitle } from "@/client/components/ui/alert";
@@ -89,7 +90,7 @@ export function ProjectsPage() {
     >
       <div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-6">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          A project groups the Google Ads and Meta Ads accounts of one brand or client. Pick a project in the sidebar
+          A project groups the ad accounts of one brand or client. Pick a project in the sidebar
           and the overview reports on its accounts only. Each ad account belongs to at most one project.
         </p>
 
@@ -216,6 +217,7 @@ function ProjectList({
                 <span className="ml-auto flex shrink-0 items-center gap-1">
                   {admin ? (
                     <>
+                      <ReportingAccess project={project} accounts={accounts}/>
                       <Button variant="ghost" size="icon-sm" aria-label={`Rename ${project.name}`} title="Rename" onClick={() => setRenaming(project)}>
                         <Pencil aria-hidden />
                       </Button>
@@ -274,7 +276,7 @@ function DeleteProjectDialog({ project, onClose }: { project: Project | null; on
           <AlertDialogDescription>
             {count
               ? `Its ${accountsText(count)} become unassigned. The ad accounts, their connections and their reports stay as they are.`
-              : "The project has no ad accounts. Nothing else changes."}
+              : "The project has no ad accounts."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {remove.isError ? (
@@ -282,7 +284,9 @@ function DeleteProjectDialog({ project, onClose }: { project: Project | null; on
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={remove.isPending}>Cancel</AlertDialogCancel>
-          <Button variant="destructive" pending={remove.isPending} onClick={() => project && remove.mutate({ id: project.id, name: project.name })}>
+          <Button variant="destructive" pending={remove.isPending} onClick={async () => {
+              if (project && await confirmReportChanges([{ id: project.id, effect: "Revoke these clients" }])) remove.mutate({ id: project.id, name: project.name });
+            }}>
             Delete project
           </Button>
         </AlertDialogFooter>
@@ -342,7 +346,7 @@ function AccountAssignments({ summary, admin }: { summary: ProjectsSummary; admi
         <EmptyState
           icon={Plug}
           title="No ad accounts to group"
-          description="Connect Google Ads or Meta Ads and select the accounts to report on; they appear here to assign."
+          description="Connect a platform in Sources to assign its ad accounts here."
           action={<Button variant="outline" nativeButton={false} render={<Link to="/sources" />}>Go to Sources</Button>}
         />
       ) : (
@@ -378,8 +382,12 @@ function AccountAssignments({ summary, admin }: { summary: ProjectsSummary; admi
                             value={account.projectId ?? ""}
                             disabled={rows[account.id] === "saving"}
                             aria-busy={rows[account.id] === "saving" || undefined}
-                            onChange={(event) => {
+                            onChange={async (event) => {
                               const projectId = event.target.value || null;
+                              if (!await confirmReportChanges([
+                                { id: account.projectId, effect: "Lose access to " + accountLabel(account) },
+                                { id: projectId, effect: "Gain access to " + accountLabel(account) },
+                              ])) return;
                               assign.mutate({
                                 accountId: account.id,
                                 projectId,
@@ -493,11 +501,13 @@ function Suggestions({ summary, onClose }: { summary: ProjectsSummary; onClose: 
         </p>
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="sm" onClick={onClose} disabled={apply.isPending}>Dismiss</Button>
-          <Button size="sm" pending={apply.isPending} disabled={!accepted.length || invalid} onClick={() => apply.mutate(accepted.map((item) => ({
+          <Button size="sm" pending={apply.isPending} disabled={!accepted.length || invalid} onClick={async () => {
+            if (!await confirmReportChanges(accepted.map(item => ({id:item.projectId, effect:"Gain access to added accounts in " + item.name})))) return;
+            apply.mutate(accepted.map((item) => ({
             name: item.projectId ? item.name : cleanProjectName(names[item.key] ?? item.name),
             accountIds: item.accountIds,
             existing: item.projectId !== null,
-          })))}>
+          }))); }}>
             Accept {accepted.length > 1 ? `${accepted.length} suggestions` : "suggestion"}
           </Button>
         </div>

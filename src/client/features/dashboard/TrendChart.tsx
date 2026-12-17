@@ -19,7 +19,7 @@ import {
 /**
  * Daily trend of one campaign: a metric switcher over a single series (bars for
  * spend-like metrics, a line for rates). Hand-rolled SVG with no inline styles
- * or injected <style> elements, so the nonce CSP holds. Loaded lazily.
+ * or injected <style> elements, so the nonce CSP holds.
  *
  * One series at a time (rather than spend bars + clicks line on two axes) because
  * two y-axes invite false correlations and cannot be read on a phone.

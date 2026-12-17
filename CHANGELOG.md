@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+### Added
+
+- [OpenAI Ads reporting](docs/SELF_HOSTING_OPENAI_ADS.md) for one ad account per
+  workspace. Connect with an Advertiser API key, assign the account to a project
+  and review campaign spend, impressions, clicks and attributed conversions.
+  The connector reads reports only. It does not send conversion events.
+- [Project Reporting API](docs/reporting-api-setup.md) for read-only access from
+  external clients. Workspace admins can grant and revoke access per project.
+  The API is disabled by default.
+
+### Changed
+
+- Google Ads, Meta Ads, X Ads and OpenAI Ads now use locally bundled logos in
+  Sources, report filters and account menus.
+
+### Fixed
+
+- Open tabs can switch between Overview, Projects and Sources and expand
+  campaign charts after a deployment. All routes load with the initial page,
+  so navigation no longer depends on scripts from the previous release.
+- Fixed OpenAI Ads setup on Cloudflare Workers. A valid key could fail before
+  the request reached OpenAI because the Worker called fetch with the wrong receiver.
+- Sources now flags OpenAI credentials rejected by the reporting endpoint and
+  clears the warning after a successful report.
+- Mixed reports give the existing Google, Meta and X integrations priority
+  before OpenAI pagination uses the remaining request budget.
+
+### Upgrade from 0.1.1
+
+- Back up D1 and retain the existing `TOKEN_ENCRYPTION_KEY`. Apply migrations
+  `0009_reporting.sql` and `0010_openai.sql` in order before serving the new Worker.
+  Existing dashboard users can leave the Reporting API disabled.
+
 ## [0.1.1]
 
 ### Added
@@ -116,6 +151,7 @@ First public release.
 - Validated against live Google Ads and Meta Ads accounts; please report any
   differences from the Google Ads UI or Ads Manager.
 
-[Unreleased]: https://github.com/RapidWombat-com/OpenADS/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/RapidWombat-com/OpenADS/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/RapidWombat-com/OpenADS/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/RapidWombat-com/OpenADS/compare/v0.0.1...v0.1.1
 [0.0.1]: https://github.com/RapidWombat-com/OpenADS/releases/tag/v0.0.1

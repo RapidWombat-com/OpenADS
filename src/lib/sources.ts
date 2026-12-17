@@ -1,6 +1,7 @@
 // GET /api/sources.json: every provider's instance availability and this
 // workspace's connections, readable by every member. Never returns tokens,
 // ciphertext or secrets.
+import { openAIView } from './openai-ads.ts';
 import { asciiLower } from './access.ts';
 import {
   ADMIN_ONLY, apiError, json, objectBody, readBody, rejectCrossOrigin, session, type AppContext,
@@ -27,7 +28,7 @@ export async function sourcesSummary(ctx: AppContext): Promise<Response> {
   const current = await session(ctx);
   const membership = current instanceof Response ? null : current.membership;
   if (current instanceof Response || !membership) {
-    return json({ workspace: null, google: { ...googleBase, connection: null }, meta: { ...metaBase, connection: null }, x: await xSourcesView(ctx) });
+    return json({ workspace: null, google: { ...googleBase, connection: null }, meta: { ...metaBase, connection: null }, x: await xSourcesView(ctx), openai: await openAIView(ctx) });
   }
   const { db } = current;
   const view = async (provider: 'google_ads' | 'meta_ads') => {
@@ -42,6 +43,7 @@ export async function sourcesSummary(ctx: AppContext): Promise<Response> {
   return json({
     workspace: { name: membership.workspaceName, role: membership.role },
     google: { ...googleBase, connection: await view('google_ads'), pendingSwitch: await pending('google_ads') },
+    openai: await openAIView(ctx, db, membership.workspaceId),
     x: await xSourcesView(ctx, db, membership.workspaceId),
     meta: { ...metaBase, connection: await view('meta_ads'), pendingSwitch: await pending('meta_ads') },
   });

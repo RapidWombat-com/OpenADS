@@ -5,12 +5,12 @@
 <h1 align="center">OpenADS</h1>
 
 <p align="center">
-  <strong>Open-source, self-hosted ad reporting for Google Ads, Meta Ads and X Ads.</strong>
+  <strong>Open-source, self-hosted ad reporting for Google Ads, Meta Ads, X Ads and OpenAI Ads.</strong>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%203.0-blue.svg" alt="License: AGPL-3.0" /></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.1-green.svg" alt="Version 0.1.1" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.0-green.svg" alt="Version 0.2.0" /></a>
 </p>
 
 <p align="center">
@@ -20,7 +20,8 @@
   ·
   <a href="docs/SELF_HOSTING_META_ADS.md">Meta Ads setup</a>
   ·
-  <a href="docs/SELF_HOSTING_X_ADS.md">X Ads setup</a>
+  <a href="docs/SELF_HOSTING_X_ADS.md">X Ads setup</a> ·
+  <a href="docs/SELF_HOSTING_OPENAI_ADS.md">OpenAI Ads setup</a>
   ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
@@ -33,7 +34,7 @@
 
 ## Why OpenADS
 
-OpenADS brings Google Ads, Meta Ads and X Ads campaign reporting into one
+OpenADS brings Google Ads, Meta Ads, X Ads and OpenAI Ads campaign reporting into one
 dashboard you run on your own Cloudflare account, behind your own login,
 with your own provider apps.
 
@@ -47,13 +48,17 @@ with your own provider apps.
 
 ## Features
 
-- **Google Ads, Meta Ads and X Ads** reporting from official APIs. X Ads v1 covers
+- **Google Ads, Meta Ads, X Ads and OpenAI Ads** reporting from official APIs. X Ads v1 covers
   spend, impressions and clicks for the `ALL_ON_TWITTER` placement.
+- **OpenAI Ads** supports one account per workspace with an Advertiser API key.
+  Reports include attributed conversions. You configure event tracking separately.
+- **[Project Reporting API](docs/reporting-api-setup.md)** lets admins grant a
+  client read access to a single project. This feature is off by default.
 - **In-app setup wizards** for your own Google Cloud OAuth client and your own
   Meta app: step by step, with links to the right console page, copy buttons and
   checks of what you paste. No redeploy.
 - **Account pickers** support Google manager-account children, Meta business portfolios
-  and multiple accounts from one X OAuth 1.0a owner grant. Select up to 25 accounts per platform.
+  and multiple accounts from one X OAuth 1.0a owner grant. Select up to 25 accounts on each of these platforms.
 - **Projects** group the ad accounts of one brand or client. A sidebar switcher
   scopes the dashboard, and suggestions group accounts with matching names.
 - **Campaign reporting**: KPI cards (spend and CPC per currency, impressions,
@@ -70,29 +75,37 @@ with your own provider apps.
 - **One-command Cloudflare deploy**: `npm run deploy:cloudflare`.
 
 <p align="center">
-  <img src=".github/assets/campaign-detail.png" alt="An expanded campaign with budget, schedule, a daily trend chart, metrics and ad sets (fixture data)" width="100%" />
+  <img src=".github/assets/campaign-detail.png" alt="An expanded campaign with budget, schedule, a daily trend chart, metrics and ad groups (fixture data)" width="100%" />
 </p>
 
 ## How it works
 
 ```
-Browser ──► Cloudflare Access ──► OpenADS Worker ──► Google Ads API / Meta Marketing API / X Ads API
+Browser ──► Cloudflare Access ──► OpenADS Worker ──► Google Ads API / Meta Marketing API / X Ads API / OpenAI Ads API
                (sign-in)            │   (read-only, live)
                                     ▼
                                     D1  (workspace, selected accounts, projects,
-                                         encrypted OAuth grants — never report data)
+                                         encrypted credentials, reporting grants)
 ```
 
 - **Cloudflare Access** signs people in and checks every request (pages, API,
   static files) before it reaches OpenADS. The Worker verifies Access's signed
-  token again on every request and checks the address against its own allowlist.
+  token on every request. Dashboard access requires an allowlisted email.
+  The optional Reporting API verifies a separate audience, service token
+  identity and active project grant.
 - **The Worker** (TanStack Start, React, Tailwind, Base UI) serves the dashboard
   and calls the provider APIs live, server-side, when you open a report.
 - **D1** stores only workspace membership, the selected ad accounts, projects,
-  setup progress and the provider grants. OAuth client secrets and tokens are
+  setup progress, provider credentials and reporting grants with last-use metadata.
+  OAuth secrets, tokens and the Advertiser API key are
   encrypted with `TOKEN_ENCRYPTION_KEY` (AES-256-GCM) and never sent to the browser.
 - **Your own OAuth apps**: a Google Cloud project with the Google Ads API and a
   Meta app in Development mode, and an X developer app approved for Ads API Standard Access.
+
+<details>
+  <summary>Preview the Sources screen with sample accounts</summary>
+  <img src=".github/assets/sources.png" alt="Sources with Google Ads and Meta Ads connected and setup actions for X Ads and OpenAI Ads" width="100%" />
+</details>
 
 ## Quick start
 
@@ -130,7 +143,8 @@ Zero Trust organization. Full guide: [Cloudflare self-hosting](docs/SELF_HOSTING
    **Set up Meta Ads** and follow the wizards
    ([Google Ads guide](docs/SELF_HOSTING_GOOGLE_ADS.md),
    [Meta Ads guide](docs/SELF_HOSTING_META_ADS.md)). For X Ads with an approved app, follow the
-   [X Ads guide](docs/SELF_HOSTING_X_ADS.md).
+   [X Ads guide](docs/SELF_HOSTING_X_ADS.md). For OpenAI Ads, follow the
+   [Advertiser API key guide](docs/SELF_HOSTING_OPENAI_ADS.md).
 
 Run the same command again to update. Deployment is always manual, from your
 own machine: this repository has no CI/CD and nothing deploys on push.
@@ -199,7 +213,7 @@ kept afterwards; back it up
   them in server-side requests to the corresponding provider and does not
   return stored credentials through its APIs.
 - No OpenADS telemetry. The Worker contacts Cloudflare Access to verify identity
-  and the ad provider APIs you connect, including `ads-api.x.com` for X Ads.
+  and the ad provider APIs you connect, including `ads-api.x.com` and `api.ads.openai.com`.
   Worker observability is off by default.
 - Every request is behind Cloudflare Access and re-verified by the Worker; a
   strict nonce-based Content Security Policy is applied to every page.

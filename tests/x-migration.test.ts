@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createTestD1 } from './helpers/d1.ts';
 
-test('0008 upgrades a populated 0007 database with project and pending reconnect FKs intact', () => {
+test('0008–0010 preserve Google, Meta and X accounts, project assignments, pending reconnects and reporting grants', () => {
   const { sqlite, rows } = createTestD1(7);
   sqlite.exec(`
     INSERT INTO workspace (id, name, is_default, created_at) VALUES ('a','Default',1,10),('b','Other',0,10);
@@ -51,6 +51,23 @@ test('0008 upgrades a populated 0007 database with project and pending reconnect
   `);
   assert.throws(() => sqlite.exec("INSERT INTO project_account VALUES ('ax','b','pb',10)"), /foreign key/i);
   sqlite.exec("INSERT INTO project_account VALUES ('ax','a','pa',10)");
+  const previousRelease = snapshot();
+  sqlite.exec('BEGIN');
+  sqlite.exec(readFileSync(new URL('../migrations/0009_reporting.sql', import.meta.url), 'utf8'));
+  sqlite.exec('COMMIT');
+  assert.deepEqual(snapshot(), previousRelease);
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+  sqlite.exec("INSERT INTO report_grant(id,workspace_id,project_id,client_id,label,expires) VALUES('grant','a','pa','client','Reports',1000)");
+  tables.push('report_grant');
+  const withX = snapshot();
+  sqlite.exec('BEGIN');
+  sqlite.exec(readFileSync(new URL('../migrations/0010_openai.sql', import.meta.url), 'utf8'));
+  sqlite.exec('COMMIT');
+  assert.deepEqual(snapshot(), withX);
+  assert.deepEqual(snapshot().slice(0, previousRelease.length), previousRelease);
+  assert.equal(sqlite.prepare('PRAGMA integrity_check').get()?.integrity_check, 'ok');
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+  assert.throws(() => sqlite.exec("UPDATE connected_account SET customer_id='adacct_test' WHERE id='ax'"), /Invalid X/);
   sqlite.exec("DELETE FROM connection WHERE id = 'g'");
   assert.deepEqual(rows('project_account').map(row => row.connected_account_id).sort(), ['am', 'ax']);
   assert.deepEqual(rows('pending_connection').map(row => row.id), ['pm']);

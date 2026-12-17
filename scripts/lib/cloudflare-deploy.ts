@@ -40,6 +40,7 @@ export const ENV_KEYS = {
   OPENADS_D1_NAME: 'optional',
   ACCESS_TEAM_HOSTNAME: 'required',
   ACCESS_AUDIENCE: 'required',
+  ACCESS_REPORT_AUDIENCE: 'optional',
   ACCESS_ALLOWED_EMAILS: 'required',
   OPENADS_ADMIN_EMAILS: 'required',
   GOOGLE_API_VERSION: 'optional',
@@ -142,6 +143,8 @@ export function validateEnv(raw: Record<string, string>): Validation {
     errors.push(`ACCESS_TEAM_HOSTNAME is the bare team hostname, e.g. your-team.cloudflareaccess.com${team.startsWith('http') ? ' (without https://)' : ''}.`);
   }
   const audience = value('ACCESS_AUDIENCE');
+  const reports = value('ACCESS_REPORT_AUDIENCE');
+  if (reports && (reports === audience || !/^[a-f0-9]{64}$/.test(reports))) errors.push('Set ACCESS_REPORT_AUDIENCE to a separate reporting application AUD.');
   if (audience && !validAudience(audience)) {
     errors.push('ACCESS_AUDIENCE is the Access application\'s Audience (AUD) tag: one value without spaces or commas.');
   } else if (audience && !/^[0-9a-f]{64}$/.test(audience)) {
@@ -194,6 +197,7 @@ export function validateEnv(raw: Record<string, string>): Validation {
     ACCESS_AUDIENCE: audience,
     ACCESS_ALLOWED_EMAILS: allowed.split(',').map(entry => entry.trim()).join(','),
   };
+  if (reports) vars.ACCESS_REPORT_AUDIENCE = reports;
   if (apiVersion) vars.GOOGLE_API_VERSION = apiVersion;
   if (metaAppId) vars.META_APP_ID = metaAppId;
   if (metaVersion) vars.META_API_VERSION = metaVersion;
@@ -285,7 +289,17 @@ export type ProbeResult = 'access' | 'worker_gate' | 'access_not_configured' | '
  * its login. `worker_gate`: the Worker itself refused it (no Access application
  * in front: nothing is exposed, but nobody can sign in). `open`: 200, a failure.
  */
-export function classifyProbe(status: number, location: string | null, body: string): ProbeResult {
+export function classifyProbe(status: number, location: string | null, body: string, reportAudience?: string): ProbeResult {
+  if (reportAudience && (status === 401 || status === 403)) {
+    try {
+      const denial: unknown = JSON.parse(body);
+      if (denial && typeof denial === 'object' && 'aud' in denial && denial.aud === reportAudience
+        && 'status_code' in denial && denial.status_code === status) return 'access';
+    } catch {
+      return 'other';
+    }
+    return 'worker_gate';
+  }
   if (status >= 300 && status < 400 && location) {
     try {
       if (new URL(location).hostname.endsWith('.cloudflareaccess.com')) return 'access';
@@ -924,7 +938,7 @@ async function deploySteps(options: DeployOptions, deps: DeployDeps): Promise<De
     would(`GET ${settings.origin}/ and ${settings.origin}/api/campaigns.json without signing in: expect a redirect to *.cloudflareaccess.com (or 401/403), never 200`);
   } else {
     const attempts = options.probeAttempts ?? 12;
-    for (const path of ['/', '/api/campaigns.json']) {
+    for (const path of ['/', '/api/campaigns.json', ...(settings.vars.ACCESS_REPORT_AUDIENCE ? ['/api/v1/projects/00000000-0000-4000-8000-000000000000/campaigns'] : [])]) {
       let result: ProbeResult = 'unreachable';
       let status: number | null = null;
       for (let attempt = 0; attempt < attempts; attempt++) {
@@ -935,7 +949,7 @@ async function deploySteps(options: DeployOptions, deps: DeployDeps): Promise<De
           });
           status = response.status;
           const body = status === 200 ? '' : (await response.text()).slice(0, 2_000);
-          result = classifyProbe(status, response.headers.get('Location'), body);
+          result = classifyProbe(status, response.headers.get('Location'), body, path.startsWith('/api/v1/') ? settings.vars.ACCESS_REPORT_AUDIENCE : undefined);
         } catch {
           result = 'unreachable';
         }
@@ -943,6 +957,7 @@ async function deploySteps(options: DeployOptions, deps: DeployDeps): Promise<De
         if (attempt < attempts - 1) await deps.sleep(5_000);
       }
       probes.push({ path, result, status });
+      if (path.startsWith('/api/v1/') && (result !== 'access' || (status !== 401 && status !== 403))) throw new DeployError('Verify the Service Auth policy for the reporting path.');
       const label: Record<ProbeResult, string> = {
         access: '✓ protected by Cloudflare Access',
         worker_gate: '! refused by OpenADS itself (401/403): no Access application covers this hostname yet, so nobody can sign in',

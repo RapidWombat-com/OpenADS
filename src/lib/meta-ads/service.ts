@@ -4,7 +4,7 @@
 // membership server-side; account IDs from the browser are only ever matched
 // against that workspace's own discovered accounts.
 import {
-  ADMIN_ONLY, apiError, iso, json, objectBody, readBody, redirect, rejectCrossOrigin, session, type AppContext,
+  ADMIN_ONLY, apiError, iso, json, objectBody, readBody, redirect, rejectCrossOrigin, session, reportSession, type ReportContext, type AppContext,
 } from '../api.ts';
 import { publicOrigin } from '../config.ts';
 import { grantContext, open, randomToken, seal, sha256 } from '../crypto.ts';
@@ -331,9 +331,9 @@ export async function disconnectMeta(request: Request, ctx: AppContext): Promise
 const NOT_CONNECTED: SourceResult = { platform: 'meta', status: 'not_configured', campaigns: null, detail: 'not_connected' };
 
 /** The Meta source of /api/campaigns.json for the requester's workspace. Never throws; never zeros. */
-export async function metaReportSource(ctx: AppContext, window: DateWindow, scope: ReportScope | null = null): Promise<SourceResult> {
+export async function metaReportSource(ctx: ReportContext, window: DateWindow, scope: ReportScope | null = null): Promise<SourceResult> {
   try {
-    const current = await session(ctx);
+    const current = await reportSession(ctx);
     if (current instanceof Response || !current.membership) return NOT_CONNECTED;
     return await metaReportForWorkspace(ctx, current.db, current.membership.workspaceId, window, scope);
   } catch {
@@ -343,7 +343,7 @@ export async function metaReportSource(ctx: AppContext, window: DateWindow, scop
 
 /** The Meta source for one workspace: its own grant and its own selected ad accounts only. */
 export async function metaReportForWorkspace(
-  ctx: AppContext, db: D1Database, workspaceId: string, window: DateWindow, scope: ReportScope | null = null,
+  ctx: ReportContext, db: D1Database, workspaceId: string, window: DateWindow, scope: ReportScope | null = null,
 ): Promise<SourceResult> {
   const connection = await getConnection(db, workspaceId, PROVIDER);
   const config = await metaConfig(ctx.env);

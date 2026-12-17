@@ -113,6 +113,10 @@ test('built Start dispatch and assets retain Access and reporting contracts', as
     return providerFetch(input, init);
   };
   try {
+    await t.test('all browser routes ship together so open tabs need no retired scripts', () => {
+      assert.deepEqual(assetNames.filter(name => name.endsWith('.js')), [assetName]);
+    });
+
     await t.test('generated deployment gates every static request', async () => {
       const config = JSON.parse(await readFile(new URL('../dist/server/wrangler.json', import.meta.url), 'utf8'));
       assert.equal(config.assets.run_worker_first, true);
@@ -168,7 +172,7 @@ test('built Start dispatch and assets retain Access and reporting contracts', as
       assert.equal(json.status, 200);
       assert.deepEqual(await json.json(), {
         service: 'OpenADS', reporting: '/api/campaigns.json',
-        filters: ['platform=google|meta|x', 'start=YYYY-MM-DD', 'end=YYYY-MM-DD', 'project=<id>|unassigned', 'account=<id> (repeatable)'],
+        filters: ['platform=google|meta|x|openai', 'start=YYYY-MM-DD', 'end=YYYY-MM-DD', 'project=<id>|unassigned', 'account=<id> (repeatable)'],
         projects: '/api/projects.json',
         note: 'Live read-only reporting. Provider availability is reported independently; unavailable sources have no totals.',
       });
@@ -230,6 +234,7 @@ test('built Start dispatch and assets retain Access and reporting contracts', as
       assert.equal(early.status, 403);
       const summaryBefore = await (await worker.fetch(request('/api/sources.json', { 'Cf-Access-Jwt-Assertion': memberAssertion }), { ...env, ...providers }, context)).json();
       assert.deepEqual(summaryBefore, {
+        openai: { available: true, connection: null },
         workspace: null, google: { available: true, clientSource: 'deployment', canSetUp: false, connection: null },
         meta: { available: true, appSource: 'deployment', canSetUp: false, conversion: { value: 'purchase', source: 'default' }, connection: null },
         x: { available: true, connection: null, accounts: [], maxSelected: 25 },
@@ -435,6 +440,64 @@ test('built Start dispatch and assets retain Access and reporting contracts', as
       assert.equal(scoped.status, 'available');
       assert.deepEqual(scoped.filters, { platform: null, start: '2026-11-13', end: '2026-11-19', project, accounts: [] });
       assert.deepEqual(scoped.sources.map(source => source.accounts.map(item => item.id)), [['4445556666'], [META_ACCOUNTS.store.id]]);
+      const aud = 'a'.repeat(64);
+      const client = 'b'.repeat(32)+'.access';
+      const machine = await new SignJWT({sub:'',type:'app',common_name:client,iat:now,exp:now+300,iss:`https://${access.ACCESS_TEAM_HOSTNAME}`,aud})
+        .setProtectedHeader({ alg: 'RS256', kid: jwk.kid }).sign(privateKey);
+      const reporting = {...full, ACCESS_REPORT_AUDIENCE:aud};
+      const endpoint = `/api/v1/projects/${project}/campaigns?${window}`;
+      const readReport = (path=endpoint, jwt=machine, config=reporting) =>
+        worker.fetch(request(path, {'Cf-Access-Jwt-Assertion':jwt}),config,context);
+      const manage = (action, opts={}, as=assertion,origin=ORIGIN) =>
+        worker.fetch(postRequest('/api/report-grants',{as,origin,body:{project,action,...opts}}),reporting,context);
+      assert.equal((await readReport(endpoint,machine,full)).status,404);
+      assert.equal((await readReport(endpoint,assertion)).status,401);
+      assert.equal((await readReport('/api/campaigns.json')).status,401);
+      assert.equal((await readReport()).status,404);
+      assert.equal((await manage('list',{},memberAssertion)).status,403);
+      assert.equal((await manage('list',{},assertion,'https://foreign.example')).status,403);
+      const grant = {label:'Warehouse',client,expires:Date.now()+86400000,accounts:[byCustomer.get('4445556666').id,byCustomer.get(META_ACCOUNTS.store.id).id]};
+      assert.equal((await manage('add',{...grant,accounts:[]})).status,409);
+      assert.equal((await manage('add',{...grant,client:'bad'})).status,400);
+      const added = await manage('add',grant);
+      assert.equal(added.status,200);
+      const grantId = (await added.json()).grants[0].id;
+      assert.equal((await manage('add',grant)).status,409);
+      assert.equal((await readReport(endpoint.replace(project,crypto.randomUUID()))).status,404);
+      assert.equal((await readReport(endpoint+'&project=unassigned')).status,400);
+      const serviceResponse = await readReport();
+      assert.equal(serviceResponse.status,200);
+      const external = await serviceResponse.json();
+      assert.equal(external.status,'available');
+      assert.deepEqual(external.sources.map(source=>source.accounts.map(a=>a.id)),scoped.sources.map(source=>source.accounts.map(a=>a.id)));
+      assert.equal(external.campaigns.length,scoped.campaigns.length);
+      assert.equal(JSON.stringify(external).includes('connectedAccountId'),false);
+      const grantList = await (await manage('list')).json();
+      assert.ok(grantList.grants[0].last_complete);
+      assert.equal(JSON.stringify(grantList).includes(client),false);
+      assert.equal((await manage('extend',{id:grantId,expires:grant.expires+86400000})).status,200);
+      const deniedMethod = await worker.fetch(postRequest(endpoint,{as:machine}),reporting,context);
+      assert.equal(deniedMethod.status,405);
+      const invalidClaims = [{aud:access.ACCESS_AUDIENCE},{email:'reader@example.test',sub:'reader'},{exp:now-1}];
+      for (const overrides of invalidClaims) {
+        const rejected = await new SignJWT({sub:'',type:'app',common_name:client,iat:now-60,exp:now+300,iss:`https://${access.ACCESS_TEAM_HOSTNAME}`,aud,...overrides})
+          .setProtectedHeader({ alg: 'RS256', kid: jwk.kid }).sign(privateKey);
+        assert.equal((await readReport(endpoint,rejected)).status,401);
+      }
+      const updateGrant = d1.sqlite.prepare('UPDATE report_grant SET expires=?,hits=?,bucket=? WHERE id=?');
+      updateGrant.run(now*1000-1,0,0,grantId);
+      assert.equal((await readReport()).status,404);
+      for (let attempt=0;attempt<2;attempt++) {
+        const minute = Math.floor(Date.now()/60000);
+        updateGrant.run(grant.expires,30,minute,grantId);
+        const limited = await readReport();
+        if (minute !== Math.floor(Date.now()/60000) && attempt===0) continue;
+        assert.equal(limited.status,429);
+        assert.equal(limited.headers.get('Retry-After'),'60');
+        break;
+      }
+      assert.equal((await manage('revoke',{id:grantId})).status,200);
+      assert.equal((await readReport()).status,404);
       const rest = await (await worker.fetch(request(`/api/campaigns.json?${window}&project=unassigned&platform=meta`), full, context)).json();
       assert.deepEqual(rest.sources.map(source => [source.platform, source.accounts.map(item => item.id)]), [['meta', [META_ACCOUNTS.brand.id]]]);
       const before = providerCalls;
@@ -702,6 +765,77 @@ test('built Start dispatch and assets retain Access and reporting contracts', as
       }
     });
 
+    await t.test('OpenAI Ads setup, sealed credential, scoped reporting, pagination and isolation', async () => {
+      const storage = createTestD1();
+      const deployment = { ...env, DB: storage.db };
+      const upstream = globalThis.fetch;
+      const secret = 'fixture-advertiser-credential';
+      const endpoint = '/api/sources/openai';
+      const body = { action:'connect', token:secret };
+      const invoke = req => worker.fetch(req,deployment,context);
+      const pages = [];
+      let failPage = false;
+      let denied = false;
+      let malformed = false;
+      globalThis.fetch = async function (input,init) {
+        assert.equal(this, undefined);
+        const url = new URL(String(input));
+        if (url.hostname !== 'api.ads.openai.com') return upstream(input,init);
+        assert.equal(init.redirect,'manual');
+        assert.equal(init.headers.Authorization,'Bearer '+secret);
+        if (url.pathname === '/v1/ad_account') return Response.json({id:'adacct_Ab34',name:'Test account',currency_code:'USD',timezone:'America/New_York'});
+        assert.equal(url.pathname,'/v1/ad_account/insights');
+        assert.equal(url.searchParams.get('aggregation_level'),'campaign');
+        assert.equal(JSON.parse(url.searchParams.get('time_ranges[]')).timezone,'America/New_York');
+        const cursor = url.searchParams.get('after');
+        pages.push(cursor);
+        if (denied) return new Response(null,{status:401});
+        if (cursor && malformed) return Response.json({has_more:false,data:[{}]});
+        if (cursor && failPage) return new Response(null,{status:429});
+        return Response.json({has_more:!cursor,last_id:'next',data:[{campaign_id:cursor?'cmpn_b':'cmpn_a',campaign_name:'Test',spend_micros:1230000,impressions:456,clicks:12,conversions:cursor?null:2}]});
+      };
+      try {
+        assert.equal((await invoke(postRequest(endpoint,{body,as:memberAssertion}))).status,403);
+        assert.equal((await invoke(postRequest(endpoint,{body,origin:'https://other.example'}))).status,403);
+        assert.equal((await invoke(postRequest(endpoint,{body}))).status,200);
+        assert.equal(storage.rows('connection').length,1);
+        assert.ok(!JSON.stringify(storage.rows('connection')).includes(secret));
+        const summary = await (await invoke(request('/api/sources.json'))).json();
+        assert.equal(summary.openai.connection.name,'Test account');
+        assert.ok(!JSON.stringify(summary).includes(secret));
+        const accounts = (await (await invoke(request('/api/projects.json'))).json()).accounts;
+        assert.equal(accounts[0].platform,'openai');
+        const project = (await (await invoke(postRequest('/api/projects/create',{body:{name:'Example'}}))).json()).project.id;
+        const path = '/api/campaigns.json?platform=openai&project='+project;
+        await invoke(request(path));
+        assert.deepEqual(pages,[]);
+        assert.equal((await invoke(postRequest('/api/projects/assign',{body:{assignments:[{accountId:accounts[0].id,projectId:project}]}}))).status,200);
+        const report = await (await invoke(request(path))).json();
+        assert.deepEqual(pages,[null,'next']);
+        assert.equal(report.status,'available');
+        assert.equal(report.campaigns.length,2);
+        assert.equal(report.totals.spendByCurrency[0].spendMinor,246);
+        assert.equal(report.totals.platformConversions.openai,null);
+        failPage=true;
+        const failed = await (await invoke(request(path))).json();
+        assert.equal(failed.sources[0].detail,'rate_limited');
+        assert.equal(failed.campaigns,null);
+        failPage = false;
+        malformed = true;
+        assert.equal((await (await invoke(request(path))).json()).campaigns,null);
+        malformed = false;
+        denied = true;
+        assert.equal((await (await invoke(request(path))).json()).sources[0].detail,'reconnect_required');
+        assert.equal(storage.rows('connection')[0].status,'error');
+        denied = false;
+        assert.equal((await (await invoke(request(path))).json()).status,'available');
+        assert.equal(storage.rows('connection')[0].status,'active');
+        assert.equal((await invoke(postRequest(endpoint,{body:{action:'disconnect'}}))).status,200);
+        assert.equal(storage.rows('connection').length,0);
+      } finally {
+        globalThis.fetch=upstream;
+      }
+    });
     await t.test('authorized static asset bytes pass only after Access', async () => {
       const response = await worker.fetch(request(assetPath), env, context);
       assert.equal(response.status, 200);

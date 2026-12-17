@@ -27,7 +27,7 @@ export interface Viewer {
 export function sourceViewer(summary: SourcesSummary | undefined, platform: Platform): Viewer | null {
   if (!summary) return null;
   const admin = summary.workspace?.role === 'admin';
-  return { admin, canSetUp: platform === 'x' ? admin : summary[platform].canSetUp };
+  return { admin, canSetUp: platform === 'x' || platform === 'openai' ? admin : summary[platform].canSetUp };
 }
 
 export type Action =
@@ -56,6 +56,7 @@ export function planSource(source: Source, viewer: Viewer | null, formatDate: (i
   const adminOnly = (message: string, memberMessage: string, allowed: boolean, action: Action): SourcePlan =>
     allowed ? { message, primary: action, secondary: null } : { message: memberMessage, primary: null, secondary: viewSources };
 
+  if (platform === 'openai') return {message: source.status === 'available' ? 'OpenAI Ads returned campaign metrics.' : 'Check the Advertiser API key in Sources.',primary:null,secondary:viewSources};
   if (platform === 'x') {
     const message = xReportIssue(source.detail);
     if (message) return { message, primary: null, secondary: viewSources };

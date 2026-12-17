@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
@@ -35,8 +35,7 @@ import {
   frequencyOf,
   type Campaign,
 } from "@/client/lib/report";
-// The chart code loads on first expand, keeping it out of the main bundle.
-const TrendChart = lazy(() => import("./TrendChart"));
+import TrendChart from "./TrendChart";
 
 const BREAKDOWN_LABEL = { ad_set: "Ad sets", ad_group: "Ad groups" } as const;
 
@@ -193,9 +192,7 @@ function DetailBody({
       </div>
 
       {active ? (
-        <Suspense fallback={<Skeleton className="h-[220px] w-full" />}>
-          <TrendChart daily={detail.daily} currency={currency} />
-        </Suspense>
+        <TrendChart daily={detail.daily} currency={currency} />
       ) : (
         <EmptyState variant="plain" size="sm" title="No delivery in this date range" description="The platform reported no impressions, clicks or spend for this campaign on any day of the range." />
       )}

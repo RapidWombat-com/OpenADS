@@ -147,7 +147,7 @@ origin; see `THIRD_PARTY_NOTICES.md`. Primary actions use the green primary.
   `/api/campaigns/<platform>/<campaignId>.json` (one live provider call;
   "Refresh" refetches it too): status, objective (Meta) or channel and bidding
   (Google), campaign budget per day or lifetime in the account currency ("Set
-  per ad set" for Meta ad-set budgets), schedule; a lazy-loaded daily trend chart
+  per ad set" for Meta ad-set budgets), schedule; a daily trend chart bundled with the dashboard
   (Spend and Clicks as bars, Conversions as bars, CTR and CPC as lines; metric tabs,
   compact axes, dashed average, hover or arrow keys read out a day, days the API
   did not return are gaps, not zeros; hand-rolled SVG, no inline styles or injected
@@ -976,3 +976,9 @@ The [operator guide](SELF_HOSTING_X_ADS.md) covers credentials, account access, 
 - Migration `0008_x_ads.sql` adds `x_ads` to the connection table and allows lowercase base-36 account IDs for X. It copies existing connection, connected account, project assignment and pending reconnect rows before replacing the tables. OAuth state remains Google/Meta only. The four X credentials share one AES-GCM grant, authenticated to the workspace and connection. Connections are updated only after full discovery. The latest confirmed discovery preserves account UUIDs, project links and the current selection.
 - `GET /api/campaigns.json?platform=x` uses the same scoped report path and account UUID filters as the other providers. X campaign identity is platform plus provider account ID plus campaign ID. Currency comes from campaign metadata. X conversions are `null`. CSV adds placement coverage when it contains X rows. The X campaign detail route returns a fixed unsupported response.
 - An upgrade test seeds a database through migration `0007`, runs `0008` with foreign keys enabled and checks data, cross-workspace constraints and delete cascades. `tests/x-ads.test.ts` exercises signing, account discovery/selection, projects, API reporting, failure isolation and the export. `npm run test:integration` also exercises the built Worker with a mocked X upstream.
+
+## Browser delivery across deployments
+
+The client build emits one JavaScript entry. This keeps route transitions and campaign charts available in tabs opened before the next deployment. An older tab requesting a removed route or icon file could otherwise lose the entire dashboard. The server build still splits its modules. The client file exceeds Vite’s default 500 kB uncompressed warning threshold. Check its compressed size and cold load cost when adding dependencies.
+
+To verify a change, open Overview with a connected fixture account, wait for the table, then block further JavaScript file requests while leaving API requests enabled. Expand a campaign and switch to Projects, Sources and back. Check that the chart and each page render without fetching additional scripts. Reload tabs opened before this change once.

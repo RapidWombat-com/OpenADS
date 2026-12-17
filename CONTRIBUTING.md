@@ -43,6 +43,20 @@ built app locally against fake Google and Meta APIs.
 - No CI/CD or deploy hooks in this repository. Each operator deploys their own
   instance manually with `npm run deploy:cloudflare`.
 
+## Release checklist for maintainers
+
+1. Choose a Semantic Versioning number. Use a prerelease suffix such as
+   `-rc.1` for a release candidate. Keep private preview notes under
+   `[Unreleased]` until publication.
+2. Match the package version, lockfile, README badge and sidebar version.
+   For a public release, move the notes into a dated section and update the
+   changelog comparison links. Include migration steps and known limitations.
+3. Review the diff for credentials and private account data. Run the checks
+   above with a clean install and verify upgrades from the previous release.
+4. Commit the reviewed files. Create an annotated tag named `v<version>` on
+   that exact commit and verify its target before publishing. Never move a
+   published tag.
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the

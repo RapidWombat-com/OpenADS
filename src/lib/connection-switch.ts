@@ -49,7 +49,7 @@ export async function stagePendingSwitch(db: D1Database, tokenKey: TokenKey, val
 }, now: number): Promise<void> {
   const id = crypto.randomUUID();
   const { workspaceId, provider } = value.existing;
-  if (provider === 'x_ads') throw new Error('X Ads does not use OAuth callbacks.');
+  if (provider !== 'google_ads' && provider !== 'meta_ads') throw new Error('Use the provider setup form instead of OAuth.');
   const sealed = await seal(tokenKey, value.token, pendingGrantContext(workspaceId, id));
   await savePendingConnection(db, {
     id, workspaceId, provider, replacesConnectionId: value.existing.id, replacesSubject: value.existing.subject,

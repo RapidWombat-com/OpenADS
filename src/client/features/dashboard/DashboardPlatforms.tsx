@@ -24,7 +24,7 @@ function providerStatus(platform: Platform, source: Source | undefined, summary:
 
   // A filtered or pending report may have no result for this provider. Health
   // from the Sources API cannot tell us whether it returned campaign data.
-  const connection = platform === "x" ? null : summary?.[platform].connection;
+  const connection = platform === "x" ? null : summary?.[platform]?.connection;
   if (connection && connection.status !== "active") {
     return { color: "bg-destructive", description: "Reconnect needed. A workspace admin can reconnect this provider in Sources." };
   }
@@ -79,6 +79,12 @@ export function DashboardPlatforms({ choices, selected, report, sources, onChang
             At least one selected source did not report. Totals and campaign rows cover only the sources that reported.
           </TooltipContent>
         </Tooltip>
+      ) : null}
+      {sources?.workspace?.role === "admin" && sources.openai?.available && !sources.openai.connection ? (
+        <Link to="/sources" hash="source-openai" className={buttonVariants({ size: "sm", variant: "outline" })}>
+          <PlatformMark platform="openai" decorative className="size-4" />
+          Connect OpenAI Ads
+        </Link>
       ) : null}
       {canConnectXAds(sources) ? (
         <Link to="/sources/x" className={buttonVariants({ size: "sm", variant: "outline" })}>

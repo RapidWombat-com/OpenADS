@@ -72,6 +72,13 @@ export async function readBody(request: Request, maxBytes = 16 * 1024): Promise<
   }
 }
 
+export type ReportContext = AppContext | (Omit<AppContext, 'identity'> & { readonly workspaceId: string; readonly projectId: string; readonly db: D1Database });
+
+export function reportSession(ctx: ReportContext) {
+  if ('workspaceId' in ctx) return { db: ctx.db, membership: { workspaceId: ctx.workspaceId } };
+  return session(ctx);
+}
+
 export interface Session {
   readonly db: D1Database;
   /** Null before an admin has created the default workspace. */

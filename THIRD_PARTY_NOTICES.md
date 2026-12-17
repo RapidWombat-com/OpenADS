@@ -90,3 +90,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Platform marks
+
+The Meta, OpenAI and X SVG paths come from [Simple Icons v14](https://github.com/simple-icons/simple-icons/tree/14.0.0/icons) (CC0). The Google Ads mark comes from [SVG Logos](https://github.com/gilbarbara/logos/blob/master/logos/google-ads.svg). All trademarks belong to their respective owners. Use of these marks identifies the supported services and does not imply endorsement.

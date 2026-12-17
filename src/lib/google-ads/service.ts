@@ -3,7 +3,7 @@
 // workspace membership server-side; account IDs from the browser are only ever
 // matched against that workspace's own discovered accounts.
 import {
-  ADMIN_ONLY, apiError, json, readBody, redirect, rejectCrossOrigin, session, type AppContext,
+  ADMIN_ONLY, apiError, json, readBody, redirect, rejectCrossOrigin, session, reportSession, type ReportContext, type AppContext,
 } from '../api.ts';
 import { googleConfig, publicOrigin, type GoogleConfig } from '../config.ts';
 import { grantContext, open, pkceChallenge, randomToken, seal, sha256 } from '../crypto.ts';
@@ -339,9 +339,9 @@ const NOT_CONNECTED: SourceResult = { platform: 'google', status: 'not_configure
  * The Google source of /api/campaigns.json for the requester's workspace.
  * Never throws; never returns zeros for a source that did not report.
  */
-export async function googleReportSource(ctx: AppContext, window: DateWindow, scope: ReportScope | null = null): Promise<SourceResult> {
+export async function googleReportSource(ctx: ReportContext, window: DateWindow, scope: ReportScope | null = null): Promise<SourceResult> {
   try {
-    const current = await session(ctx);
+    const current = await reportSession(ctx);
     if (current instanceof Response || !current.membership) return NOT_CONNECTED;
     return await googleReportForWorkspace(ctx, current.db, current.membership.workspaceId, window, scope);
   } catch {
@@ -351,7 +351,7 @@ export async function googleReportSource(ctx: AppContext, window: DateWindow, sc
 
 /** The Google source for one workspace: its own grant and its own selected accounts only. */
 export async function googleReportForWorkspace(
-  ctx: AppContext, db: D1Database, workspaceId: string, window: DateWindow, scope: ReportScope | null = null,
+  ctx: ReportContext, db: D1Database, workspaceId: string, window: DateWindow, scope: ReportScope | null = null,
 ): Promise<SourceResult> {
   const connection = await getConnection(db, workspaceId, PROVIDER);
   if (!connection) return NOT_CONNECTED;

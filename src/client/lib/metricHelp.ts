@@ -25,7 +25,7 @@ export const METRIC_HELP: Record<MetricKey, MetricHelp> = {
   impressions: {
     label: 'Impressions',
     name: 'Impressions',
-    text: 'How many times your ads were shown, as counted by Google Ads or Meta.',
+    text: 'How many times your ads were shown, as counted by each platform.',
   },
   clicks: {
     label: 'Clicks',
@@ -50,7 +50,7 @@ export const METRIC_HELP: Record<MetricKey, MetricHelp> = {
   conversions: {
     label: 'Conversions',
     name: 'Conversions',
-    text: 'Platform-reported conversions: Google metrics.conversions; Meta the action type chosen in Sources (default “purchase”). Not deduplicated across platforms and not revenue.',
+    text: 'Each platform attributes its own conversions. Meta uses the event chosen in Sources. OpenAI reports attributed conversions. The same conversion may appear on multiple platforms.',
   },
   costPerConversion: {
     label: 'Cost/conv.',

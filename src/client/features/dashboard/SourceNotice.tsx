@@ -13,6 +13,7 @@ import { SourcesError, type SourcesSummary } from "@/client/lib/sources";
 export const SOURCE_PATHS = {
   google: { accounts: "/sources/google/accounts", setup: "/sources/google/setup" },
   meta: { accounts: "/sources/meta/accounts", setup: "/sources/meta/setup" },
+  openai: { accounts: "/sources", setup: "/sources" },
   x: { accounts: "/sources/x", setup: "/sources/x" },
 } as const;
 
@@ -35,6 +36,12 @@ export function SourceNotice({ report, sources }: { report: Report; sources: Sou
 function PlatformNotice({ source, viewer }: { source: Source; viewer: Viewer | null }) {
   const platform = source.platform;
   const name = PLATFORM_LABEL[platform];
+  if (platform === "openai") return source.status === "available" ? null : (
+    <Alert variant="warning">
+      <TriangleAlert aria-hidden /><AlertTitle>OpenAI Ads unavailable</AlertTitle>
+      <AlertDescription>{source.detail === "reconnect_required" ? "Reconnect your Advertiser API key." : "Check the account and retry the report."} <Link className="underline" to="/sources">View Sources</Link></AlertDescription>
+    </Alert>
+  );
   if (platform === "x") {
     const text = source.status === "available"
       ? `X Ads covers the ${X_PLACEMENT} placement. Its clicks include engagements. Campaign drill-down and conversions are unavailable.`
@@ -107,7 +114,7 @@ function PlatformNotice({ source, viewer }: { source: Source; viewer: Viewer | n
 }
 
 function ReconnectNotice({ platform, expiresAt, canReconnect }: {
-  platform: Exclude<Platform, "x">;
+  platform: Exclude<Platform, "x" | "openai">;
   expiresAt?: string;
   canReconnect: boolean;
 }) {
@@ -126,7 +133,7 @@ function ReconnectNotice({ platform, expiresAt, canReconnect }: {
   );
 }
 
-function ProviderConsent({ platform, reconnect = false }: { platform: Exclude<Platform, "x">; reconnect?: boolean }) {
+function ProviderConsent({ platform, reconnect = false }: { platform: Exclude<Platform, "x" | "openai">; reconnect?: boolean }) {
   const google = useGoogleConnect();
   const meta = useMetaConnect();
   const connect = platform === "google" ? google : meta;

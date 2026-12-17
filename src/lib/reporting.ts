@@ -70,7 +70,7 @@ export interface ReportScope {
 export interface ReportSources {
   readonly google: (window: DateWindow, scope: ReportScope | null) => Promise<SourceResult>;
   readonly meta: (window: DateWindow, scope: ReportScope | null) => Promise<SourceResult>;
-  /** Called only after Google and Meta have settled, so it can be given what they left of a shared fetch budget. */
+  readonly openai?: (window: DateWindow, scope: ReportScope | null) => Promise<SourceResult>;
   readonly x?: (window: DateWindow, scope: ReportScope | null) => Promise<SourceResult>;
   readonly scope?: (request: ScopeRequest) => Promise<ReportScope>;
   /**
@@ -216,7 +216,7 @@ function parseFilters(params: URLSearchParams, now: Date): Filters {
   if (new Set(accounts).size !== accounts.length) throw new ReportInputError('account must not repeat an ID.');
   const platform = params.get('platform');
   if (platform !== null && !isPlatform(platform)) {
-    throw new ReportInputError('platform must be google, meta or x.');
+    throw new ReportInputError('Choose google, meta, x or openai.');
   }
   // Validated here; a default window is resolved again once the accounts' time zones are known.
   const { start, end } = parseWindow(params.get('start'), params.get('end'), now, [], params.get('days'));
@@ -228,7 +228,7 @@ function summarize(rows: CampaignRow[], platforms: Platform[]) {
   const spend = new Map<string, number>();
   let impressions = 0;
   let clicks = 0;
-  const platformConversions: Record<'google' | 'meta', number | null> & { x?: null } = { google: null, meta: null };
+  const platformConversions: Record<'google' | 'meta', number | null> & { x?: null; openai?: number | null } = { google: null, meta: null };
   for (const platform of platforms) {
     if (platform !== 'x') platformConversions[platform] = 0;
     else platformConversions.x = null;
@@ -247,6 +247,7 @@ function summarize(rows: CampaignRow[], platforms: Platform[]) {
     }
     spend.set(row.currency, amount);
   }
+  if (rows.some(row => row.platform === 'openai' && row.platformConversions === null)) platformConversions.openai = null;
   return {
     impressions, clicks, platformConversions,
     spendByCurrency: [...spend.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
@@ -289,12 +290,11 @@ export async function reportCampaigns(params: URLSearchParams, loaders: ReportSo
       return { platform, status: 'unavailable', campaigns: null };
     }
   };
-  // Google and Meta run in parallel; X starts only once both have settled, so it
-  // never competes with them for the report's fetch budget. X is last in PLATFORMS.
-  const loaded = await Promise.all(platforms.filter(platform => platform !== 'x').map(load));
-  if (platforms.includes('x')) loaded.push(await load('x'));
-  // Keep an unconnected X integration quiet in mixed reports.
-  const results = loaded.filter(result => result.platform !== 'x' || filters.platform === 'x'
+  const loaded = await Promise.all(platforms.filter(platform => platform === 'google' || platform === 'meta').map(load));
+  for (const platform of platforms) {
+    if (platform === 'x' || platform === 'openai') loaded.push(await load(platform));
+  }
+  const results = loaded.filter(result => (result.platform !== 'x' && result.platform !== 'openai') || filters.platform === result.platform
     || result.status !== 'not_configured' || result.detail);
   // Additive fields (detail, accounts) appear only when a source provides them.
   const sources = results.map(result => ({

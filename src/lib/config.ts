@@ -7,7 +7,7 @@ import { getGoogleSetup } from './store.ts';
 // Workers secret bindings; they are never logged, returned or sent anywhere but
 // their provider.
 export type AppConfig = Readonly<Partial<Record<
-  | 'PUBLIC_ORIGIN' | 'OPENADS_ADMIN_EMAILS'
+  | 'ACCESS_REPORT_AUDIENCE' | 'ACCESS_AUDIENCE' | 'PUBLIC_ORIGIN' | 'OPENADS_ADMIN_EMAILS'
   | 'GOOGLE_OAUTH_CLIENT_ID' | 'GOOGLE_OAUTH_CLIENT_SECRET' | 'GOOGLE_API_VERSION' | 'GOOGLE_DEVELOPER_TOKEN'
   | 'TOKEN_ENCRYPTION_KEY'
   | 'META_APP_ID' | 'META_APP_SECRET' | 'META_API_VERSION' | 'META_CONVERSION_ACTION_TYPE', string>>>

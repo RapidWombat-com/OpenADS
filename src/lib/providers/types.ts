@@ -1,6 +1,6 @@
-export const PLATFORMS = ['google', 'meta', 'x'] as const;
+export const PLATFORMS = ['google', 'meta', 'x', 'openai'] as const;
 export type Platform = typeof PLATFORMS[number];
-export type DetailPlatform = Exclude<Platform, 'x'>;
+export type DetailPlatform = 'google' | 'meta';
 export const X_PLACEMENT = 'ALL_ON_TWITTER';
 export const isPlatform = (value: unknown): value is Platform => PLATFORMS.some(platform => platform === value);
 export const hasCampaignDetail = (platform: Platform): platform is DetailPlatform => platform === 'google' || platform === 'meta';

@@ -6,7 +6,7 @@ import { asciiLower } from './access.ts';
 
 export type Role = 'admin' | 'member';
 export type OAuthProvider = 'google_ads' | 'meta_ads';
-export type Provider = OAuthProvider | 'x_ads';
+export type Provider = OAuthProvider | 'x_ads' | 'openai_ads';
 /** `expired`: Meta's long-lived token (or its data access) reached its expiry. */
 export type ConnectionStatus = 'active' | 'revoked' | 'error' | 'expired';
 

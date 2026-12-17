@@ -1,7 +1,8 @@
-import { createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose';
+import { validClient } from './grant-model.ts';
+import { jwksCache, type JWKSCacheInput, createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose';
 
 export type AccessConfig = Readonly<Partial<Record<
-  'ACCESS_TEAM_HOSTNAME' | 'ACCESS_AUDIENCE' | 'ACCESS_ALLOWED_EMAILS', string>>>;
+  'ACCESS_REPORT_AUDIENCE' | 'ACCESS_TEAM_HOSTNAME' | 'ACCESS_AUDIENCE' | 'ACCESS_ALLOWED_EMAILS', string>>>;
 
 type AccessFailureReason =
   | 'no_assertion' | 'assertion_too_large' | 'wrong_audience' | 'wrong_issuer'
@@ -139,7 +140,7 @@ export function createNonce(): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-function secure(response: Response, nonce?: string): Response {
+export function secure(response: Response, nonce?: string): Response {
   const result = new Response(response.body, response);
   result.headers.set('Cache-Control', 'private, no-store');
   result.headers.set('Vary', 'Accept, Cf-Access-Jwt-Assertion');
@@ -159,7 +160,7 @@ export async function protect(
   const host = config.ACCESS_TEAM_HOSTNAME;
   const audience = config.ACCESS_AUDIENCE;
   const allowlist = parseAllowlist(config.ACCESS_ALLOWED_EMAILS);
-  if (!validTeamHostname(host) || !validAudience(audience) || !allowlist) {
+  if (!host || !audience || !validTeamHostname(host) || !validAudience(audience) || !allowlist) {
     logAccessFailure('other_rejection');
     return secure(response('Access is not configured.', 503));
   }
@@ -171,25 +172,7 @@ export async function protect(
   let keyFetchFailed = false;
   let identity: AccessIdentity;
   try {
-    const issuer = `https://${host}`;
-    const jwks = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`), {
-      timeoutDuration: 5000,
-      [customFetch]: async (url, options) => {
-        try {
-          const result = await fetcher(url, { ...options, redirect: 'manual' });
-          if (result.status !== 200) keyFetchFailed = true;
-          return result;
-        } catch (error) {
-          keyFetchFailed = true;
-          throw error;
-        }
-      },
-    });
-    const { payload } = await jwtVerify(assertion, jwks, {
-      algorithms: ['RS256'], issuer, audience,
-      requiredClaims: ['exp', 'iat', 'sub', 'email'],
-      clockTolerance: 0,
-    });
+    const payload = await signedClaims(assertion, host, audience, ['email'], fetcher, () => { keyFetchFailed = true; });
     if (typeof payload.email !== 'string' || typeof payload.sub !== 'string' || !payload.sub
       || typeof payload.iat !== 'number' || payload.iat > Math.floor(Date.now() / 1000)
       || typeof payload.exp !== 'number' || payload.exp <= payload.iat) {
@@ -210,5 +193,83 @@ export async function protect(
     return secure(await next(nonce, identity), nonce);
   } catch {
     return secure(response('Request unavailable.', 503));
+  }
+}
+
+async function signedClaims(
+  assertion: string,
+  host: string,
+  audience: string,
+  claims: string[],
+  fetcher: typeof fetch,
+  onFailure: () => void,
+  cache?: JWKSCacheInput,
+) {
+  const issuer = `https://${host}`;
+  const jwks = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`), {
+    timeoutDuration: 5000,
+    ...(cache ? { [jwksCache]: cache, cacheMaxAge: 60000 } : {}),
+    [customFetch]: async (url, options) => {
+      try {
+        const result = await fetcher(url, { ...options, redirect: 'manual' });
+        if (result.status !== 200) onFailure();
+        return result;
+      } catch (error) {
+        onFailure();
+        throw error;
+      }
+    },
+  });
+  const { payload } = await jwtVerify(assertion, jwks, {
+    algorithms: ['RS256'],
+    issuer,
+    audience,
+    requiredClaims: ['exp', 'iat', 'sub', ...claims],
+    clockTolerance: 0,
+  });
+  return payload;
+}
+
+export function reportMode(config: AccessConfig) {
+  const aud = config.ACCESS_REPORT_AUDIENCE;
+  if (!aud) return 'off';
+  return /^[a-f0-9]{64}$/.test(aud) &&
+    validTeamHostname(config.ACCESS_TEAM_HOSTNAME) &&
+    validAudience(config.ACCESS_AUDIENCE) &&
+    aud !== config.ACCESS_AUDIENCE
+    ? 'enabled'
+    : 'error';
+}
+
+let serviceKeys: { host: string; keys: JWKSCacheInput } | undefined;
+
+export async function serviceClient(request: Request, config: AccessConfig, fetcher: typeof fetch = fetch) {
+  const host = config.ACCESS_TEAM_HOSTNAME;
+  const aud = config.ACCESS_REPORT_AUDIENCE;
+  const jwt = request.headers.get('Cf-Access-Jwt-Assertion');
+  if (reportMode(config) !== 'enabled' || !host || !aud || !jwt || jwt.length > 16384) return null;
+  try {
+    if (serviceKeys?.host !== host) serviceKeys = { host, keys: {} };
+    const p = await signedClaims(
+      jwt,
+      host,
+      aud,
+      ['common_name', 'type'],
+      fetcher,
+      () => logAccessFailure('key_fetch_failure'),
+      serviceKeys.keys,
+    );
+    return p.type === 'app' &&
+      p.sub === '' &&
+      !p.email &&
+      validClient(p.common_name) &&
+      typeof p.iat === 'number' &&
+      p.iat <= Math.floor(Date.now() / 1000) &&
+      typeof p.exp === 'number' &&
+      p.exp > p.iat
+      ? p.common_name
+      : null;
+  } catch {
+    return null;
   }
 }

@@ -1,5 +1,5 @@
 import {
-  ADMIN_ONLY, apiError, iso, json, objectBody, readBody, rejectCrossOrigin, session, type AppContext,
+  ADMIN_ONLY, apiError, iso, json, objectBody, readBody, rejectCrossOrigin, session, reportSession, type ReportContext, type AppContext,
 } from '../api.ts';
 import { grantContext, importTokenKey, open, seal } from '../crypto.ts';
 import type { DateWindow, SourceDetail, SourceResult } from '../providers/types.ts';
@@ -132,7 +132,7 @@ export async function changeXSource(request: Request, ctx: AppContext, action: '
 }
 
 export async function xReportSource(
-  ctx: AppContext, window: DateWindow, scope: ReportScope | null, maxRequests = MAX_REPORT_REQUESTS,
+  ctx: ReportContext, window: DateWindow, scope: ReportScope | null, maxRequests = MAX_REPORT_REQUESTS,
 ): Promise<SourceResult> {
   const unavailable = (detail?: SourceDetail): SourceResult => ({
     platform: 'x', status: 'unavailable', campaigns: null, ...(detail ? { detail } : {}),
@@ -140,7 +140,7 @@ export async function xReportSource(
   const notConfigured = (detail?: SourceDetail): SourceResult => ({
     platform: 'x', status: 'not_configured', campaigns: null, ...(detail ? { detail } : {}),
   });
-  const current = await session(ctx);
+  const current = await reportSession(ctx);
   if (current instanceof Response || !current.membership) return notConfigured();
   const { db, membership: { workspaceId } } = current;
   const connection = await getConnection(db, workspaceId, PROVIDER);

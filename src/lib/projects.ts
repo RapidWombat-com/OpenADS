@@ -3,7 +3,7 @@
 // read them; only workspace admins change them, with same-origin POSTs. Ids
 // from the browser are only ever matched against the requester's own
 // workspace (and D1's composite foreign keys reject anything else).
-import { apiError, iso, json, objectBody, readBody, rejectCrossOrigin, session, type AppContext } from './api.ts';
+import { apiError, iso, json, objectBody, readBody, rejectCrossOrigin, session, reportSession, type ReportContext, type AppContext } from './api.ts';
 import type { Platform } from './providers/types.ts';
 import { isRecordId, ReportInputError, type ReportScope, type ScopeRequest } from './reporting.ts';
 import {
@@ -18,7 +18,7 @@ export const MAX_PROJECTS = 100;
 /** Accounts or groups in one request (selection allows 25 per provider). */
 const MAX_ITEMS = 100;
 
-const PLATFORM: Record<Provider, Platform> = { google_ads: 'google', meta_ads: 'meta', x_ads: 'x' };
+const PLATFORM: Record<Provider, Platform> = { google_ads: 'google', meta_ads: 'meta', x_ads: 'x', openai_ads: 'openai' };
 
 /** Trimmed, single-spaced, 1–80 characters, no control or format characters; null when invalid. */
 export function projectName(value: unknown): string | null {
@@ -47,7 +47,7 @@ function view(membership: Membership, projects: readonly ProjectRow[], accounts:
   };
 }
 
-async function load(db: D1Database, membership: Membership) {
+async function load(db: D1Database, membership: Pick<Membership, 'workspaceId'>) {
   const [projects, accounts] = await Promise.all([
     listProjects(db, membership.workspaceId), listWorkspaceAccounts(db, membership.workspaceId),
   ]);
@@ -222,12 +222,13 @@ export async function applyProjectGroups(request: Request, ctx: AppContext): Pro
  * requester's workspace. Unknown ids are a 400 (ReportInputError); the scope
  * holds only selected accounts, so nothing outside it is ever queried.
  */
-export async function resolveReportScope(ctx: AppContext, request: ScopeRequest): Promise<ReportScope> {
-  const current = await session(ctx);
+export async function resolveReportScope(ctx: ReportContext, request: ScopeRequest): Promise<ReportScope> {
+  const current = await reportSession(ctx);
   if (current instanceof Response) throw new Error('Reporting unavailable.');
   const membership = current.membership;
   const { projects, accounts } = membership ? await load(current.db, membership) : { projects: [], accounts: [] };
   const project = request.project;
+  if ('projectId' in ctx && project !== ctx.projectId) throw new ReportInputError('Use the granted project.');
   if (project !== null && project !== 'unassigned' && !projects.some(item => item.id === project)) {
     throw new ReportInputError('project must be a project of this workspace.');
   }
@@ -254,9 +255,9 @@ export async function resolveReportScope(ctx: AppContext, request: ScopeRequest)
  * unknown (reporting then assumes UTC−12). Empty without a workspace.
  */
 export async function reportTimeZones(
-  ctx: AppContext, scope: ReportScope | null, platforms: readonly Platform[],
+  ctx: ReportContext, scope: ReportScope | null, platforms: readonly Platform[],
 ): Promise<(string | null)[]> {
-  const current = await session(ctx);
+  const current = await reportSession(ctx);
   if (current instanceof Response || !current.membership) return [];
   const accounts = await listWorkspaceAccounts(current.db, current.membership.workspaceId);
   const wanted = new Set(platforms);

@@ -29,7 +29,7 @@ export function reportPlatforms(input: PlatformScopeInput): Platform[] | null {
   if (reported) return wanted.filter(platform => reported.includes(platform));
   // Before the report: the scope's platforms are known, unless projects failed for a scoped view.
   return input.scoped && input.projectsFailed ? null : wanted.filter(platform =>
-    platform !== 'x' || input.filter === 'x' || input.accounts.some(account => account.platform === 'x'));
+    (platform !== 'x' && platform !== 'openai') || input.filter === platform || input.accounts.some(account => account.platform === platform));
 }
 
 /** Choices come from the whole project's selected accounts, across platform and account filters. */

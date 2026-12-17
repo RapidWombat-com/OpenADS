@@ -7,6 +7,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/client/compo
 import { Button } from "@/client/components/ui/button";
 import { AppShell } from "@/client/layout/AppShell";
 import { fetchSources, SourcesError, type ConnectResult, type MetaConnectResult } from "@/client/lib/sources";
+import { OpenAIAdsCard } from "./OpenAIAdsCard";
 import { GoogleAdsCard } from "./GoogleAdsCard";
 import { SourceCard } from "./SourceCard";
 import { MetaAdsCard } from "./MetaAdsCard";
@@ -124,7 +125,7 @@ export function SourcesPage() {
       <div className="mx-auto w-full max-w-5xl space-y-4 p-4 md:p-6">
         <p className="max-w-2xl text-sm text-muted-foreground">
           Connect the ad platforms this workspace reports on. OpenADS reads campaign reports only and keeps provider
-          credentials encrypted on the server; they never reach your browser.
+          credentials encrypted on the server.
         </p>
 
         {result && ResultIcon ? (
@@ -195,6 +196,7 @@ export function SourcesPage() {
                   : "Connect an approved X app to read campaign performance."}
               </p>
             </SourceCard>
+            <OpenAIAdsCard summary={data} />
           </div>
         )}
       </div>
