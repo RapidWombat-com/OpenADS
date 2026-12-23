@@ -103,6 +103,10 @@ export function campaign(value: unknown, actionType: string): CampaignRow {
     id: row.campaign_id, platform: 'meta', name: row.campaign_name, currency,
     impressions: count(row.impressions), clicks: count(row.clicks),
     spendMinor: money(row.spend, currency), platformConversions: actionValue(row.actions, actionType),
+    metaActions: {
+      websiteRegistrations: actionValue(row.actions, 'offsite_conversion.fb_pixel_complete_registration'),
+      websitePurchases: actionValue(row.actions, 'offsite_conversion.fb_pixel_purchase'),
+    },
     reach: optionalCount(row.reach),
   };
 }

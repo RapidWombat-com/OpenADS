@@ -20,6 +20,7 @@ export interface CampaignRow {
   clicks: number;
   spendMinor: number;
   platformConversions: number | null;
+  metaActions?: { websiteRegistrations: number; websitePurchases: number };
   /** The connected account that reported the row (provider account ID). */
   accountId?: string;
   accountName?: string | null;

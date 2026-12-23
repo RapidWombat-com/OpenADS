@@ -67,7 +67,7 @@ export async function serviceReport(request: Request, env: AppConfig & AccessCon
     }));
     const campaigns =
       report.campaigns?.map(
-        ({ id, platform, accountId, name, currency, spendMinor, impressions, clicks, platformConversions }) => ({
+        ({ id, platform, accountId, name, currency, spendMinor, impressions, clicks, platformConversions, metaActions }) => ({
           id,
           platform,
           accountId,
@@ -77,6 +77,7 @@ export async function serviceReport(request: Request, env: AppConfig & AccessCon
           impressions,
           clicks,
           platformConversions,
+          metaActions,
         }),
       ) ?? [];
     const status = !sources.length ? 'empty' : report.status;

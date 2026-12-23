@@ -62,7 +62,8 @@ test('Meta requests campaign Insights per account with a Bearer header, appsecre
   assert.deepEqual(await fetchMeta(options, window, fetcher), {
     platform: 'meta', status: 'available', accounts: accountStatus('available'), campaigns: [{
       id: '42', platform: 'meta', name: 'Synthetic campaign', currency: 'USD',
-      impressions: 100, clicks: 5, spendMinor: 1234, platformConversions: 2.5, reach: 80, status: 'paused',
+      impressions: 100, clicks: 5, spendMinor: 1234, platformConversions: 2.5,
+      metaActions: { websiteRegistrations: 0, websitePurchases: 0 }, reach: 80, status: 'paused',
       accountId: '123', accountName: 'Synthetic account',
     }],
   });
@@ -262,4 +263,16 @@ test('Meta Workers transport: 5xx and other non-2xx pages discard earlier rows',
     assert.deepEqual(result, failed, String(status));
     assert.equal(calls, 2);
   }
+});
+
+test('website actions remain separate from the configured conversion and omni totals', async () => {
+  const actions = [
+    { action_type: 'purchase', value: '7' },
+    { action_type: 'omni_complete_registration', value: '22' },
+    { action_type: 'offsite_conversion.fb_pixel_complete_registration', value: '13' },
+    { action_type: 'offsite_conversion.fb_pixel_purchase', value: '3' },
+  ];
+  const result = await fetchMeta(options, window, fixture({ data: [row({ actions })] }));
+  assert.equal(result.campaigns?.[0]?.platformConversions, 7);
+  assert.deepEqual(result.campaigns?.[0]?.metaActions, { websiteRegistrations: 13, websitePurchases: 3 });
 });
