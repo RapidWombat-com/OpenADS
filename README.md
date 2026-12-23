@@ -5,7 +5,7 @@
 <h1 align="center">OpenADS</h1>
 
 <p align="center">
-  <strong>Open-source, self-hosted ad reporting for Google Ads, Meta Ads, X Ads and OpenAI Ads.</strong>
+  <strong>Open-source ads MCP server and self-hosted dashboard for Google Ads, Meta Ads, X Ads and ChatGPT (OpenAI) Ads.</strong>
 </p>
 
 <p align="center">
@@ -14,6 +14,8 @@
 </p>
 
 <p align="center">
+  <a href="docs/mcp.md">MCP server setup</a>
+  ·
   <a href="docs/SELF_HOSTING_CLOUDFLARE.md">Self-hosting</a>
   ·
   <a href="docs/SELF_HOSTING_GOOGLE_ADS.md">Google Ads setup</a>
