@@ -237,6 +237,8 @@ export function fakeMeta(options: FakeMetaOptions = {}) {
       ...(purchases === null ? {} : { actions: [
         { action_type: 'purchase', value: purchases },
         { action_type: 'lead', value: String(Number(purchases) * 2) },
+        { action_type: 'offsite_conversion.fb_pixel_complete_registration', value: String(Number(purchases) * 3) },
+        { action_type: 'offsite_conversion.fb_pixel_purchase', value: purchases },
         { action_type: 'link_click', value: clicks },
       ] }),
       date_start: JSON.parse(params.get('time_range')!).since, date_stop: JSON.parse(params.get('time_range')!).until,

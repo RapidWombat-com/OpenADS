@@ -1,6 +1,37 @@
 # Set up X Ads in OpenADS
 
-Connect X Ads to see campaign spend, impressions, and clicks in OpenADS. One X login can supply reporting access to multiple ad accounts. Start in **Sources → X Ads → Set up X Ads** (`/sources/x`) as an OpenADS workspace admin. On a self-hosted instance, the operator must have configured the Worker’s `TOKEN_ENCRYPTION_KEY`.
+## Connect with OAuth 2.0
+
+1. Deploy with D1 migration `0011_x_oauth.sql`. Keep your existing `TOKEN_ENCRYPTION_KEY` and configure the exact HTTPS `PUBLIC_ORIGIN`. In **Sources → X Ads → Developer setup**, copy the callback URL.
+2. In [X Developer Console](https://console.x.com/), use a dedicated Production app connected to an Ads plan. Choose Native App, Read and write, the exact callback `https://<your-host>/api/oauth/x/callback` and your website URL. Avoid sharing the app with another OAuth client. Signing in elsewhere can invalidate tokens.
+3. Set the Worker secret binding `X_OAUTH_CLIENT_ID` to the OAuth 2.0 Client ID. A numeric app ID, bearer token or client secret will not work. Keep the start and callback endpoints behind Cloudflare Access.
+4. As workspace admin, choose **Upgrade to OAuth 2.0** for an existing OAuth 1.0a connection or **Connect with X** for a new connection. Keep the existing connection in place. Approve Ads read and write, offline access and media. Use the same browser and Access identity within ten minutes. OpenADS verifies access to every selected account before saving a replacement. A new login can invalidate an old token at X even if local discovery fails.
+5. Save the account selection, check **Overview → X Ads** and assign accounts in **Projects**. To verify management, choose **Load X tools → list_ads_accounts → Run query**. Compare the result with Ads Manager before making changes.
+
+## Management boundary
+
+The connecting admin can search the live [X MCP catalog](https://docs.x.com/x-ads-api/mcp), inspect input schemas and submit JSON. Omit `account_id`. OpenADS adds the selected account for scoped tools. Global tools, including account discovery, can return information for the entire X login. Handle lead exports and upload URLs as sensitive data.
+
+The local catalog recognizes 101 names. X controls availability. Unknown tools are ignored. Fifteen actions are disabled, including activation, promotion, live targeting edits and the interactive upload box. Campaign and line-item creation produces drafts. Updates accept only an ID to pause. Other writes require a separate confirmation and can immediately change or delete data. If a response is lost, check X before retrying. Requests are limited to 8 MB, responses to 2 MB, and each management session to 25 seconds. Large uploads and downloads may require Ads Manager.
+
+Disconnect removes the local grant and assignments. Revoke app access separately in X. For rollback, an older Worker cannot read OAuth 2.0 grants. Restore a compatible grant before downgrading. Keep the additive migration and encryption key.
+
+## Optional purchase conversions
+
+The Worker exports an `XConversions` entrypoint so another Worker in your Cloudflare account can report paid purchases to X. It has no HTTP route and is unavailable to the dashboard, Reporting API and MCP. It sends nothing until `X_CAPI_MODE` is `send` and every setting below is present.
+
+| Worker variable | Value |
+| --- | --- |
+| `X_CAPI_MODE` | `send` to enable. Any other value disables delivery. |
+| `X_CAPI_PROJECT`, `X_CAPI_ACCOUNT` | OpenADS project ID and the selected X ad account assigned to it. |
+| `X_CAPI_PIXEL`, `X_CAPI_EVENT` | X pixel ID and conversion event ID. |
+| `X_CAPI_OWNER` | Email of the admin who connected X with OAuth 2.0. |
+
+Add a [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/rpc/) with `"entrypoint": "XConversions"` to the calling Worker, then call `purchase({ project, account, pixel, event, checkout, emailHash, cents, paidAt })`. The first four values must match the settings. `checkout` is a live Stripe Checkout session ID, `emailHash` a lowercase hex SHA-256 of the email, `cents` the amount in US cents and `paidAt` a Unix time in seconds from the last 167 hours. The call returns `true` only when X confirms one processed conversion.
+
+## Legacy OAuth 1.0a reporting
+
+Only use the following section for existing apps with legacy access. [X schedules retirement for March 31, 2027](https://docs.x.com/x-ads-api/fundamentals/making-authenticated-requests). Expand **Advanced · Replace OAuth 1.0a credentials** in Sources. Saving legacy credentials replaces OAuth 2.0 and disables management.
 
 ## 1. Choose the X login and check its ad accounts
 
@@ -58,7 +89,7 @@ Use all four values from the same app. The **Bearer Token** is app-only, and the
 
 ## What the report covers
 
-- The Worker sends OAuth 1.0a HMAC-SHA1 signed HTTPS GETs to `ads-api.x.com`. It lists accessible accounts, uses the v12 Active Entities endpoint to find campaigns for the requested period and placement, and requests metadata and stats for those campaign IDs, including deleted campaigns that still have reportable activity. To find late billing adjustments, the lookup can extend up to 14 days beyond the selected period, but the stats requests stay within that period. Ads API Standard Access itself permits writes; OpenADS only sends read requests. [Campaign Management reference](https://docs.x.com/x-ads-api/campaign-management/reference) · [Analytics reference](https://docs.x.com/x-ads-api/analytics)
+- The Worker sends HTTPS GETs with OAuth 2.0 user bearer tokens or legacy OAuth 1.0a signatures to `ads-api.x.com`. It lists accessible accounts, uses the v12 Active Entities endpoint to find campaigns for the requested period and placement, and requests metadata and stats for those campaign IDs, including deleted campaigns that still have reportable activity. To find late billing adjustments, the lookup can extend up to 14 days beyond the selected period, but the stats requests stay within that period. Ads API Standard Access itself permits writes; reporting only sends read requests. [Campaign Management reference](https://docs.x.com/x-ads-api/campaign-management/reference) · [Analytics reference](https://docs.x.com/x-ads-api/analytics)
 - Reports use campaign-level `impressions`, `clicks` and `billed_charge_local_micro` from the `ENGAGEMENT` and `BILLING` metric groups. The campaign response supplies the currency. X's clicks can include engagement clicks. Spend stays in the campaign's billing currency and is rounded to that currency's minor unit after the chunks are summed. Conversions, attribution, reach, and campaign drill-down are unavailable in v1. Conversion cells are blank in CSV.
 - V1 requests the documented `ALL_ON_TWITTER` placement only. Spotlight, Trend and off-X placements are outside this coverage. The dashboard and CSV label the scope. Ads Manager totals can differ with other placements selected. X says metrics can settle over 24 hours and spend can be adjusted for up to 14 days. [X Ads Analytics](https://docs.x.com/x-ads-api/analytics)
 - X requires whole-hour timestamps and an exclusive end. OpenADS resolves date boundaries in each account's reporting timezone, splits requests into at most seven elapsed days and up to 20 campaign IDs, and cuts today off at the latest whole hour. Fractional-hour or unresolved account-local midnight boundaries are unsupported. X documents that historical account timezone switches can introduce gaps. [X Ads Analytics limits](https://docs.x.com/x-ads-api/analytics#synchronous-vs-asynchronous) · [X Ads timezones](https://docs.x.com/x-ads-api/fundamentals/timezones)
@@ -68,7 +99,8 @@ Use all four values from the same app. The **Bearer Token** is app-only, and the
 
 | What you see | What to check |
 | --- | --- |
-| X rejects the credentials | Confirm Standard Access is approved for the exact app, regenerate the owner token and secret after approval, and verify the consumer pair and token pair came from the same app. Check read access in Ads Manager under the owner identity. Replace all four fields together. |
+| OAuth 2.0 fails | Verify the exact callback, Native App type, Ads plan, Client ID and requested scopes. Reconnect in the same browser. |
+| X rejects legacy credentials | Confirm Standard Access is approved for the exact app, regenerate the owner token and secret after approval, and verify the consumer pair and token pair came from the same app. Check read access in Ads Manager under the owner identity. Replace all four fields together. |
 | An account is missing | Check that the owner handle can see paid campaigns on that account in Ads Manager. Refresh accounts. A previously selected account missing from a successful refresh is marked **Access unconfirmed** and keeps its selection and project assignment. Deselect it to continue reporting on other selected accounts while access is fixed. |
 | Refresh fails or returns an incomplete list | The saved grant, account selection and project assignments stay in place. Try again after resolving access, paging or upstream errors. A replacement grant must still discover every currently selected account. |
 | Report is unavailable or partial | Narrow the X date or account filters. For rate limiting, wait until X's limit resets before retrying. If an X account fails, broader reports omit X totals and retain available Google Ads or Meta Ads figures. Filter to a healthy X account to fetch its report independently. |

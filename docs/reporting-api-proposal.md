@@ -16,7 +16,7 @@ Send the Cloudflare Access client ID and secret in `CF-Access-Client-Id` and `CF
 - Require one project UUID and an inclusive range of 1–93 calendar days. Apply each account's reporting timezone. Expose that timezone and whether the range includes an unfinished day.
 - Allow one optional `platform` from the installed providers. Reject duplicate, unknown and conflicting parameters. No implicit all-project or unassigned scope.
 - Return JSON with `schemaVersion`, `projectId`, `start`, `end`, `generatedAt`, `status`, `sources` and `campaigns`. One campaign row represents the requested interval. Clients needing daily data request individual dates. Do not divide interval totals into daily estimates.
-- Each row carries platform, account ID, campaign ID, name, currency, spend in integer minor units, impressions, clicks and nullable platform conversions. Identify rows by project, platform, account, campaign and date range. Keep currencies separate and conversions platform-specific. Consumers must tolerate new platform values and additional fields.
+- Each row carries platform, account ID, campaign ID, name, currency, spend in integer minor units, impressions, clicks and nullable platform conversions. Meta rows add `metaActions` with website registrations and purchases. Identify rows by project, platform, account, campaign and date range. Keep currencies separate and conversions platform-specific. Consumers must tolerate new platform values and additional fields.
 - Report source status, sanitized reason, account coverage and freshness separately. Never expose credentials, membership emails, configuration, raw upstream errors or unrelated accounts. Set `Cache-Control: private, no-store`.
 
 | HTTP | Meaning and client action |

@@ -1,12 +1,12 @@
 # Cloudflare self-hosting
 
-_For OpenADS 0.2.0. Deployment is manual, from your machine: the repository has
+_For OpenADS 0.3.0. Deployment is manual, from your machine: the repository has
 no CI/CD._
 
 Run your own OpenADS on Cloudflare Workers with one command. OpenADS has no
-login of its own: **Cloudflare Access** signs people in and checks every request
+login of its own: **Cloudflare Access** signs people in and checks every dashboard request
 (pages, API and static files) before it reaches OpenADS, and OpenADS verifies
-Access's signed token again on every request. Data lives in a D1 database in
+Access's signed token again on every dashboard request. Data lives in a D1 database in
 your account. The Workers free plan and Zero Trust's free tier (up to 50 users)
 are enough.
 
@@ -186,7 +186,7 @@ and `--yes` (see below).
 
 `TOKEN_ENCRYPTION_KEY` encrypts the provider credentials OpenADS stores in D1,
 including the Google OAuth client secret, Meta app and grant credentials, and
-X OAuth 1.0a credentials. Never change or delete it: a new key means entering
+X grants (OAuth 2.0 or legacy OAuth 1.0a). Never change or delete it: a new key means entering
 secrets again and reconnecting.
 
 **Back it up.** Cloudflare never shows a secret again. After the first deploy, store

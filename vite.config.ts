@@ -34,6 +34,7 @@ export default defineConfig({
   optimizeDeps: { exclude: ['sonner'] },
   environments: {
     client: { build: { rolldownOptions: { output: { codeSplitting: false } } } },
+    ssr: { build: { rolldownOptions: { input: { handler: fileURLToPath(new URL('./src/handler.ts', import.meta.url)) } } } },
   },
   ssr: { noExternal: ['sonner'] },
   build: {

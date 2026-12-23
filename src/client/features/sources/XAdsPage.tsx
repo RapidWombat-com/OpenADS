@@ -1,3 +1,4 @@
+import { XManagement } from "./XManagement";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -127,7 +128,8 @@ export function XAdsPage() {
 
   const credentialSetup = admin && data.available ? (
     <div className="space-y-4">
-      <h2 className="font-semibold">Set up X Ads</h2>
+      <h2 className="font-semibold">Legacy setup for existing apps</h2>
+      <p className="text-sm">Saving these credentials replaces your current connection and disables X Ads tools.</p>
       <SetupChecklist />
       <form method="post" autoComplete="off" onSubmit={saveCredentials} className="space-y-3 border-t border-border pt-4">
         <h3 className="text-sm font-semibold">Save credentials and find your accounts</h3>
@@ -155,9 +157,7 @@ export function XAdsPage() {
   return (
     <AppShell title="X Ads" actions={<Button variant="outline" nativeButton={false} render={<Link to="/sources" />}>Sources</Button>}>
       <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
-        <p className="text-sm text-muted-foreground">
-          Connect your X ad accounts to see campaign spend, impressions, and clicks in OpenADS.
-        </p>
+        {data && !data.connection && <p className="text-sm text-muted-foreground">Connect X Ads to see campaign spend, impressions and clicks.</p>}
         {query.isPending ? <p role="status">Loading X Ads…</p> : null}
         {query.isError ? <p role="alert">X Ads accounts could not be loaded.</p> : null}
         {message && !setupError ? <Alert role={message.error ? "alert" : "status"} variant={message.error ? "destructive" : "info"}>
@@ -165,6 +165,7 @@ export function XAdsPage() {
         </Alert> : null}
         {data && !data.available ? <p role="status">The instance operator must configure the workspace encryption key.</p> : null}
         {data && !admin ? <p className="text-sm text-muted-foreground">A workspace admin manages credentials and account selection.</p> : null}
+        {admin && data?.available && <XManagement data={data} />}
         {data?.connection ? (
           <section className="space-y-3 rounded-xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -203,7 +204,7 @@ export function XAdsPage() {
               <span className="text-xs text-muted-foreground">{selected.length} of {data.maxSelected} accounts selected</span>
             </div>
             {data.accounts.some(account => account.selected) ? <div className="space-y-2">
-              <h3 className="text-sm font-semibold">{admin ? "Next step: Assign accounts to projects" : "Where to find selected accounts"}</h3>
+              <h3 className="text-sm font-semibold">{admin ? "Project assignments" : "Where to find selected accounts"}</h3>
               <p className="text-sm text-muted-foreground">
                 Selected accounts appear in <strong>All projects</strong> in <strong>Overview</strong>.{" "}
                 {admin
@@ -216,16 +217,12 @@ export function XAdsPage() {
             </div> : null}
           </section>
         ) : null}
-        {credentialSetup ? (
-          data?.connection ? (
-            <details className="rounded-xl border border-border bg-card p-4">
-              <summary className="cursor-pointer rounded-sm text-sm font-semibold">Replace credentials</summary>
-              <div className="mt-4">{credentialSetup}</div>
-            </details>
-          ) : (
-            <section className="rounded-xl border border-border bg-card p-4">{credentialSetup}</section>
-          )
-        ) : null}
+        {credentialSetup && (
+          <details className="rounded-xl border border-border bg-card p-4">
+            <summary className="cursor-pointer text-sm font-semibold">Advanced · Replace OAuth 1.0a credentials</summary>
+            <div className="mt-4">{credentialSetup}</div>
+          </details>
+        )}
         {data?.connection && admin ? (
           <div className="flex flex-wrap items-center gap-3 text-sm">
             {confirmDisconnect ? (

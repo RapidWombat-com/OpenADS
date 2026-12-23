@@ -37,7 +37,10 @@ built app locally against fake Google and Meta APIs.
 
 ## Ground rules
 
-- OpenADS stays **read-only**: no calls that change anything in ad accounts.
+- Reports, the Reporting API and MCP stay **read-only**: no calls that change
+  anything in ad accounts. Provider writes are limited to the admin-only X Ads
+  tools and the opt-in X purchase conversions described in
+  [`docs/SELF_HOSTING_X_ADS.md`](docs/SELF_HOSTING_X_ADS.md#management-boundary).
 - Secrets and provider tokens never reach the browser, responses or logs.
 - No telemetry, analytics or third-party scripts.
 - No CI/CD or deploy hooks in this repository. Each operator deploys their own

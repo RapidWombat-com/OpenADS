@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+### Added
+
+- [Project MCP server](docs/mcp.md) with five reporting tools, optional X diagnostics and a bounded call history. Select multiple projects per OAuth connection, optionally include future projects, and remove access per project. Apply D1 migrations 0012 through 0014 before upgrading. Enable optional browser-based OAuth for remote AI clients with the setup guide. Existing clients retain their original scope.
+
+- X Ads OAuth 2.0 with PKCE, encrypted token rotation and migration from existing
+  credentials by reconnecting. Apply D1 migration 0011 before upgrading.
+- [X Ads management](docs/SELF_HOSTING_X_ADS.md) for the connecting admin.
+  Review changes before submitting. Campaigns and line items start as drafts.
+  Activation is disabled. Reporting credentials for external services remain separate.
+- Optional [X purchase conversions](docs/SELF_HOSTING_X_ADS.md#optional-purchase-conversions)
+  through a Worker service binding. Off by default.
+
+### Fixed
+
+- MCP `list_campaigns` now returns the same Meta website registrations and
+  purchases (`metaActions`) as the Reporting API.
+- `npm run test:integration` and `npm run preview:local` run the built handler in
+  Node again. The integration suite also calls the X conversions entrypoint in
+  the Workers runtime.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
@@ -151,7 +173,8 @@ First public release.
 - Validated against live Google Ads and Meta Ads accounts; please report any
   differences from the Google Ads UI or Ads Manager.
 
-[Unreleased]: https://github.com/RapidWombat-com/OpenADS/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/RapidWombat-com/OpenADS/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/RapidWombat-com/OpenADS/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/RapidWombat-com/OpenADS/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/RapidWombat-com/OpenADS/compare/v0.0.1...v0.1.1
 [0.0.1]: https://github.com/RapidWombat-com/OpenADS/releases/tag/v0.0.1

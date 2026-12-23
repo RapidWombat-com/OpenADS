@@ -39,7 +39,12 @@ are not inferred from local credential files.
 The TanStack Worker passes bindings per request with
 `start.fetch(request, { context: { cloudflare: { env } } })`; server routes read
 `context.cloudflare.env`, not the runtime-only `cloudflare:workers` module.
-`npm run test:integration` invokes the built Worker in Node without a server,
+`src/handler.ts` holds the HTTP handler. `src/worker.ts` is the deployed entry: it
+re-exports that handler and adds the `XConversions` RPC entrypoint, the only code
+that imports `cloudflare:workers`. The build also emits `dist/server/handler.js`,
+which exports the same handler chunk that `dist/server/index.js` deploys.
+`npm run test:integration` calls `XConversions` on the built Worker through a
+service binding in a local Workers runtime. It also invokes the built handler in Node without a server,
 checking Access (503/401/403 before any route or asset, for JSON and HTML
 requests, GET and POST, including every Sources, OAuth and Projects route), root
 JSON/HTML, the Sources and Projects pages, the CSP and nonces, the full Google connect flow
@@ -235,7 +240,7 @@ origin; see `THIRD_PARTY_NOTICES.md`. Primary actions use the green primary.
 ## Content Security Policy
 
 `protect()` creates a fresh 144-bit nonce only after Access succeeds and passes
-it to the handler; `src/worker.ts` forwards it to Start as request context
+it to the handler; `src/handler.ts` forwards it to Start as request context
 (`nonce`). `src/router.tsx` reads it on the server
 (`getGlobalStartContext()`) into `createRouter({ ssr: { nonce } })`, so
 TanStack Router and React stamp it on every inline script (dehydration,
@@ -271,8 +276,8 @@ Cf-Access-Jwt-Assertion`, `X-Content-Type-Options: nosniff` and
 
 ## Local harness (`scripts/preview.mjs`) — never deployed
 
-`npm run preview:local` builds, then serves the built production Worker
-(`dist/server/index.js`) on `http://localhost:8788/` (listening on 127.0.0.1 and
+`npm run preview:local` builds, then serves the built production handler
+(`dist/server/handler.js`) on `http://localhost:8788/` (listening on 127.0.0.1 and
 ::1 only; with `--live`, on `http://127.0.0.1:8788/` and 127.0.0.1 only, behind
 a one-time sign-in link, see below). It is outside `src/`, nothing in the Worker imports it, and
 `wrangler deploy` never bundles it. It does **not** bypass Access: it plays the
@@ -381,7 +386,7 @@ mutating command by construction and `--plan --offline` runs none;
 `node -- scripts/deploy-cloudflare.mjs` (as the npm script does): Node otherwise
 inspects an `--env-file` argument after the script path itself.
 
-The outer `src/worker.ts` gate executes **before** TanStack Start and the `ASSETS`
+The outer `src/handler.ts` gate executes **before** TanStack Start and the `ASSETS`
 binding, including `/assets/*` (Start middleware alone is insufficient). `assets.run_worker_first`
 must remain true. All application routes use server rendering; there are no
 prerendered reports, public status routes or development bypasses.
@@ -968,12 +973,16 @@ consent with the production OAuth client and a seven-day report checked
 against the Google Ads UI in the account timezone. No commit, push or
 deployment is performed by this conversion.
 
-## X Ads v1
+## X Ads
 
-The [operator guide](SELF_HOSTING_X_ADS.md) covers credentials, account access, limits and live verification. The app uses only authenticated GET requests against the documented Ads API v12 endpoints. Tests inject an upstream `fetch` and use synthetic credentials.
+- Migration `0011_x_oauth.sql` adds one-use PKCE intents and a token refresh lease. Apply it before upgrading. Existing encrypted credentials stay in place until successful reconnect.
+- Access-protected Worker routes handle `GET /api/oauth/x/status`, same-origin `POST /api/oauth/x/start` and `GET /api/oauth/x/callback`. The callback checks a browser cookie, admin email, workspace, connection revision, Client ID and expiry before exchanging the code.
+- `POST /api/sources/x/tools` accepts an empty JSON object for discovery, or `{account, name, args, confirm}` for execution. Writes require confirm equal to the exact tool name. The owner must still be a workspace admin. Service reporting grants have no management route. See `tests/x-oauth.test.ts` for local verification.
+
+The [operator guide](SELF_HOSTING_X_ADS.md) covers credentials, account access, limits and live verification. Reporting uses authenticated GET requests against the documented Ads API v12 endpoints. Tests inject an upstream `fetch` and use synthetic credentials.
 
 - `/sources/x` manages one workspace grant. `GET /api/sources/x/accounts` returns role, saved state, and discovered account IDs and names. `POST /api/sources/x/setup` accepts `{ consumerKey, consumerSecret, accessToken, accessTokenSecret }`. `POST /api/sources/x/discover` repeats discovery. `POST /api/sources/x/accounts` accepts `{ accountIds }` with up to 25 unique X account IDs. An empty array clears selection. `POST /api/sources/x/disconnect` removes the X connection and its child rows. Every write requires workspace admin membership and the configured same-origin check.
-- Migration `0008_x_ads.sql` adds `x_ads` to the connection table and allows lowercase base-36 account IDs for X. It copies existing connection, connected account, project assignment and pending reconnect rows before replacing the tables. OAuth state remains Google/Meta only. The four X credentials share one AES-GCM grant, authenticated to the workspace and connection. Connections are updated only after full discovery. The latest confirmed discovery preserves account UUIDs, project links and the current selection.
+- Migration `0008_x_ads.sql` adds `x_ads` to the connection table and allows lowercase base-36 account IDs for X. It copies existing connection, connected account, project assignment and pending reconnect rows before replacing the tables. X uses a separate intent table from migration 0011. The four legacy X credentials share one AES-GCM grant, authenticated to the workspace and connection. Connections are updated only after full discovery. The latest confirmed discovery preserves account UUIDs, project links and the current selection.
 - `GET /api/campaigns.json?platform=x` uses the same scoped report path and account UUID filters as the other providers. X campaign identity is platform plus provider account ID plus campaign ID. Currency comes from campaign metadata. X conversions are `null`. CSV adds placement coverage when it contains X rows. The X campaign detail route returns a fixed unsupported response.
 - An upgrade test seeds a database through migration `0007`, runs `0008` with foreign keys enabled and checks data, cross-workspace constraints and delete cascades. `tests/x-ads.test.ts` exercises signing, account discovery/selection, projects, API reporting, failure isolation and the export. `npm run test:integration` also exercises the built Worker with a mocked X upstream.
 

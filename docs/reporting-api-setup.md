@@ -2,9 +2,11 @@
 
 Use this optional API to read campaign reports from a server. Dashboard users can skip setup. Each client gets access to **one project, including accounts assigned later**. Create a separate project if you want to share a smaller set of accounts.
 
+For AI clients follow the [MCP guide](mcp.md). Existing report grants keep their original permissions.
+
 ## Before you start
 
-1. As an OpenADS admin, open **Projects → Reporting API** next to the project you want to share.
+1. As an OpenADS admin, open **Projects → API & MCP** next to the project you want to share.
 2. Select **View accounts** and check the scope. A project with no selected accounts returns an empty report.
 3. If you see **Reporting API is off**, copy the setup steps for the Cloudflare operator. If you see **Connect client**, skip to [Connect client](#connect-client).
 
@@ -15,7 +17,7 @@ Use this optional API to read campaign reports from a server. Dashboard users ca
 1. In Cloudflare Access create a dedicated [service token](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) for this client and project. Save the Client ID and one-time Client Secret directly in the consuming system's secret store. Give the OpenADS admin only the ID and token expiry.
 2. Create a separate self-hosted [path application](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/) for `<your-host>/api/v1/projects/*`. Set **Service Auth** and include only the named token. Leave the existing host-wide human application unchanged. Never add a Bypass policy.
 3. Put the new application's audience in the `ACCESS_REPORT_AUDIENCE` setting in `deploy/.env.cloudflare`. Keep the original audience unchanged. Deploy with the regular installer. Verify the dashboard still works and anonymous report requests are denied at Access.
-4. Return to **Projects → Reporting API**. The installer checks the anonymous response. Seeing **Connect client** means the local configuration is enabled. Verify the policy and the audience together by running a client request after you grant access.
+4. Return to **Projects → API & MCP**. The installer checks the anonymous response. Seeing **Connect client** means the local configuration is enabled. Verify the policy and the audience together by running a client request after you grant access.
 
 For another client, create a new token and authorize it in the existing Service Auth policy. Skip the application and deploy steps. Use one token per client and project to allow independent revocation. A client reading multiple projects keeps separate credentials for each.
 

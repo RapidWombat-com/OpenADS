@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%203.0-blue.svg" alt="License: AGPL-3.0" /></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.0-green.svg" alt="Version 0.2.0" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.3.0-green.svg" alt="Version 0.3.0" /></a>
 </p>
 
 <p align="center">
@@ -43,8 +43,10 @@ with your own provider apps.
 - **Honest numbers.** Spend is shown per currency and conversions per platform;
   nothing is converted or summed across them. A value a platform did not report
   shows `—`, never 0, and a partially failed report says so.
-- **Read-only.** OpenADS reads reports. It never creates, edits or pauses
-  anything in your ad accounts.
+- **Read-only reporting.** The dashboard, Reporting API and MCP server never
+  change your ad accounts. The only writes are two optional X Ads features:
+  [admin tools](docs/SELF_HOSTING_X_ADS.md#management-boundary) in Sources and
+  [purchase conversions](docs/SELF_HOSTING_X_ADS.md#optional-purchase-conversions).
 
 ## Features
 
@@ -52,13 +54,14 @@ with your own provider apps.
   spend, impressions and clicks for the `ALL_ON_TWITTER` placement.
 - **OpenAI Ads** supports one account per workspace with an Advertiser API key.
   Reports include attributed conversions. You configure event tracking separately.
+- **[OpenADS MCP](docs/mcp.md)** is read-only and lets AI clients compare reports across selected projects in one OAuth connection, with optional X pixel diagnostics. Each client needs a separate grant.
 - **[Project Reporting API](docs/reporting-api-setup.md)** lets admins grant a
   client read access to a single project. This feature is off by default.
 - **In-app setup wizards** for your own Google Cloud OAuth client and your own
   Meta app: step by step, with links to the right console page, copy buttons and
   checks of what you paste. No redeploy.
 - **Account pickers** support Google manager-account children, Meta business portfolios
-  and multiple accounts from one X OAuth 1.0a owner grant. Select up to 25 accounts on each of these platforms.
+  and multiple accounts from one X OAuth 2.0 owner grant. Select up to 25 accounts on each of these platforms.
 - **Projects** group the ad accounts of one brand or client. A sidebar switcher
   scopes the dashboard, and suggestions group accounts with matching names.
 - **Campaign reporting**: KPI cards (spend and CPC per currency, impressions,
@@ -82,15 +85,15 @@ with your own provider apps.
 
 ```
 Browser ──► Cloudflare Access ──► OpenADS Worker ──► Google Ads API / Meta Marketing API / X Ads API / OpenAI Ads API
-               (sign-in)            │   (read-only, live)
+               (sign-in)            │   (live reports, optional X tools)
                                     ▼
                                     D1  (workspace, selected accounts, projects,
                                          encrypted credentials, reporting grants)
 ```
 
-- **Cloudflare Access** signs people in and checks every request (pages, API,
+- **Cloudflare Access** signs people in and checks every dashboard request (pages, API,
   static files) before it reaches OpenADS. The Worker verifies Access's signed
-  token on every request. Dashboard access requires an allowlisted email.
+  token on each dashboard request. Dashboard access requires an allowlisted email.
   The optional Reporting API verifies a separate audience, service token
   identity and active project grant.
 - **The Worker** (TanStack Start, React, Tailwind, Base UI) serves the dashboard
@@ -157,7 +160,7 @@ own machine: this repository has no CI/CD and nothing deploys on push.
 npm ci --ignore-scripts
 npm test                    # type check + unit tests
 npm run build
-npm run test:integration    # the built Worker, end to end, against fake providers
+npm run test:integration    # the built handler and Worker, against fake providers
 WRANGLER_SEND_METRICS=false npm run dry-run
 ```
 
@@ -203,11 +206,13 @@ kept afterwards; back it up
 ## Security & privacy
 
 - Use your own provider app. OpenADS uses Google OAuth 2.0 with PKCE and
-  Facebook Login. A workspace admin enters the four X OAuth 1.0a values in the
-  X Ads setup form.
-- Reporting is read-only. Meta access uses `ads_read`. Google Ads and X Ads
-  do not restrict these grants to reads, but OpenADS only uses them to read
-  ads data. The X Ads client sends only signed GET requests.
+  Facebook Login. X uses OAuth 2.0 with PKCE. Existing OAuth 1.0a
+  connections continue to support reporting while X accepts them.
+- Reports and service grants only read data. The optional [X Ads tools](docs/SELF_HOSTING_X_ADS.md)
+  request Ads read/write, media and offline access. Only the connecting admin
+  can submit changes from Sources. OpenADS blocks activation and limits new campaigns
+  and line items to drafts. Purchase conversions are off by default and are sent
+  only through a Worker service binding that you configure.
 - No scraping and no browser automation of ad platforms.
 - Stored grants and secrets are encrypted in your D1 database. OpenADS uses
   them in server-side requests to the corresponding provider and does not
@@ -215,7 +220,8 @@ kept afterwards; back it up
 - No OpenADS telemetry. The Worker contacts Cloudflare Access to verify identity
   and the ad provider APIs you connect, including `ads-api.x.com` and `api.ads.openai.com`.
   Worker observability is off by default.
-- Every request is behind Cloudflare Access and re-verified by the Worker; a
+- Dashboard requests pass through Cloudflare Access and the Worker verifies them again.
+  Optional [MCP OAuth](docs/mcp.md) uses separate discovery, token and reporting endpoints. A
   strict nonce-based Content Security Policy is applied to every page.
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).

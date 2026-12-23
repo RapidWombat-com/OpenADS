@@ -1,6 +1,6 @@
 {
   "name": "openads",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Open-source, self-hosted reporting for Google Ads, Meta Ads, X Ads, and OpenAI Ads",
   "license": "AGPL-3.0-only",
   "private": true,

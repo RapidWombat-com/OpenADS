@@ -36,7 +36,7 @@ type Get = (path: string, params?: Record<string, string>) => Promise<Record<str
 export interface XClient { get: Get; checkBudget: (needed: number) => void }
 
 export function xClient(
-  credentials: XCredentials, fetcher: Fetcher, maxRequests: number, now: () => number, timeoutMs = TIMEOUT_MS,
+  credentials: XCredentials | { bearer: string }, fetcher: Fetcher, maxRequests: number, now: () => number, timeoutMs = TIMEOUT_MS,
 ): XClient {
   const signal = AbortSignal.timeout(timeoutMs);
   let remaining = maxRequests;
@@ -53,7 +53,7 @@ export function xClient(
     remaining--;
     const url = new URL(VERSION + path, ORIGIN);
     url.search = new URLSearchParams(params).toString();
-    const authorization = await signXRequest('GET', url, credentials, undefined, Math.floor(now() / 1000));
+    const authorization = 'bearer' in credentials ? 'Bearer ' + credentials.bearer : await signXRequest('GET', url, credentials, undefined, Math.floor(now() / 1000));
     // The whole report shares one deadline; once it passes, fail every later request too.
     const timedOut = () => {
       blocked = new XAdsError('timeout');

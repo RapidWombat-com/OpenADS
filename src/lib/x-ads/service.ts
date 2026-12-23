@@ -1,11 +1,11 @@
 import {
   ADMIN_ONLY, apiError, iso, json, objectBody, readBody, rejectCrossOrigin, session, reportSession, type ReportContext, type AppContext,
 } from '../api.ts';
-import { grantContext, importTokenKey, open, seal } from '../crypto.ts';
+import { grantContext, importTokenKey, seal, type TokenKey } from '../crypto.ts';
 import type { DateWindow, SourceDetail, SourceResult } from '../providers/types.ts';
 import type { ReportScope } from '../reporting.ts';
 import { deleteConnection, getConnection, listAccounts, listSelectedAccounts, type ConnectionRow } from '../store.ts';
-import type { XCredentials } from './oauth.ts';
+import { auth, loadGrant, parseCredentials, type Grant } from './grant.ts';
 import {
   discoverXAccounts, isXId, xActiveCampaigns, xClient, XAdsError, xPlanCampaigns, xReportCost, xReportPlan,
   type XReportPlan,
@@ -22,25 +22,6 @@ const MAX_SELECTED = 25;
  * report's fetch budget (REPORT_FETCH_LIMIT).
  */
 const MAX_REPORT_REQUESTS = 40;
-const CREDENTIAL_FIELDS = ['consumerKey', 'consumerSecret', 'accessToken', 'accessTokenSecret'] as const;
-
-function parseCredentials(value: unknown): XCredentials | null {
-  const body = objectBody(value);
-  if (!body || Object.keys(body).length !== CREDENTIAL_FIELDS.length) return null;
-  const [consumerKey, consumerSecret, accessToken, accessTokenSecret] = CREDENTIAL_FIELDS.map(field => body[field]);
-  const credential = (token: unknown): token is string => typeof token === 'string' && /^[\x21-\x7e]{1,512}$/.test(token);
-  return credential(consumerKey) && credential(consumerSecret) && credential(accessToken) && credential(accessTokenSecret)
-    ? { consumerKey, consumerSecret, accessToken, accessTokenSecret } : null;
-}
-
-async function savedCredentials(key: NonNullable<Awaited<ReturnType<typeof importTokenKey>>>, connection: ConnectionRow) {
-  try {
-    return parseCredentials(JSON.parse(await open(key, connection, grantContext(connection.workspaceId, connection.id))));
-  } catch {
-    return null;
-  }
-}
-
 export async function xSourcesView(ctx: AppContext, db?: D1Database, workspaceId?: string, includeAccounts = false) {
   const available = Boolean(await importTokenKey(ctx.env.TOKEN_ENCRYPTION_KEY));
   const connection = db && workspaceId ? await getConnection(db, workspaceId, PROVIDER) : null;
@@ -96,30 +77,11 @@ export async function changeXSource(request: Request, ctx: AppContext, action: '
     }
     const key = await importTokenKey(ctx.env.TOKEN_ENCRYPTION_KEY);
     if (!key) return apiError('X Ads needs the workspace encryption key.', 503);
-    const credentials = action === 'setup' ? parseCredentials(await readBody(request, 4_096))
-      : connection ? await savedCredentials(key, connection) : null;
-    if (!credentials) return action === 'setup' ? apiError('Enter all four OAuth 1.0a credentials.', 400)
-      : apiError('Save X Ads credentials before refreshing accounts.', 409);
-    const found = await discoverXAccounts(xClient(credentials, ctx.fetcher, 10, ctx.now).get);
-    // A replacement must still be able to see every selected account. Use refresh
-    // with the old grant to make changes to selections before rotating ownership.
-    const id = connection?.id ?? crypto.randomUUID();
-    if (action === 'setup' && connection) {
-      const selected = await listSelectedAccounts(db, workspaceId, id);
-      const accessible = new Set(found.filter(item => item.eligible).map(item => item.id));
-      if (selected.some(item => !accessible.has(item.customerId))) {
-        return apiError('The replacement credentials must have access to all selected X Ads accounts.', 409);
-      }
-    }
-    const grant = await seal(key, JSON.stringify(credentials), grantContext(workspaceId, id));
-    const accounts = found.map(item => ({
-      customerId: item.id, name: item.name, timeZone: item.timeZone, eligible: item.eligible,
-      status: item.eligible ? 'ENABLED' as const : 'UNKNOWN' as const, currencyCode: null,
-      loginCustomerId: item.id, managerCustomerId: null, manager: false,
-    }));
-    if (!await saveXDiscovery(db, { id, workspaceId }, connection, grant, accounts, ctx.identity.email, ctx.now(), action === 'setup')) {
-      return apiError('X Ads changed during discovery. Reload Sources and try again.', 409);
-    }
+    const saved = connection && action === 'discover' ? await loadGrant(ctx, db, key, connection) : null;
+    const credentials = action === 'setup' ? parseCredentials(await readBody(request, 4096)) : saved?.grant;
+    if (!credentials) return apiError('Check your X Ads credentials and reconnect.', action === 'setup' ? 400 : 409);
+    const failure = await persistX(ctx, db, workspaceId, key, saved?.connection ?? connection, credentials, action === 'setup');
+    if (failure) return failure;
     return view();
   } catch (error) {
     if (error instanceof XAdsError) {
@@ -129,6 +91,29 @@ export async function changeXSource(request: Request, ctx: AppContext, action: '
     }
     return apiError('X Ads did not return a complete account list. Try again later.', 502);
   }
+}
+
+export async function persistX(ctx: AppContext, db: D1Database, workspaceId: string, key: TokenKey,
+  connection: ConnectionRow | null, credentials: Grant, replace: boolean) {
+  const found = await discoverXAccounts(xClient(auth(credentials), ctx.fetcher, 10, ctx.now).get);
+  const id = connection?.id ?? crypto.randomUUID();
+  if (replace && connection) {
+    const selected = await listSelectedAccounts(db, workspaceId, id);
+    const accessible = new Set(found.filter(item => item.eligible).map(item => item.id));
+    if (selected.some(item => !accessible.has(item.customerId))) {
+      return apiError('The replacement credentials must have access to all selected X Ads accounts.', 409);
+    }
+  }
+  const grant = await seal(key, JSON.stringify(credentials), grantContext(workspaceId, id));
+  const accounts = found.map(item => ({
+    customerId: item.id, name: item.name, timeZone: item.timeZone, eligible: item.eligible,
+    status: item.eligible ? 'ENABLED' as const : 'UNKNOWN' as const, currencyCode: null,
+    loginCustomerId: item.id, managerCustomerId: null, manager: false,
+  }));
+  if (!await saveXDiscovery(db, { id, workspaceId }, connection, grant, accounts, ctx.identity.email, ctx.now(), replace)) {
+    return apiError('X Ads changed during discovery. Reload Sources and try again.', 409);
+  }
+  return null;
 }
 
 export async function xReportSource(
@@ -150,10 +135,10 @@ export async function xReportSource(
   if (!selected.length) return notConfigured('no_accounts_selected');
   const key = await importTokenKey(ctx.env.TOKEN_ENCRYPTION_KEY);
   if (!key) return unavailable('setup_required');
-  const credentials = await savedCredentials(key, connection);
+  const credentials = await loadGrant(ctx, db, key, connection);
   if (!credentials) return unavailable('reconnect_required');
   // The planned-cost checks below turn a report that does not fit into report_limit before stats.
-  const client = xClient(credentials, ctx.fetcher, Math.max(0, Math.min(MAX_REPORT_REQUESTS, maxRequests)), ctx.now);
+  const client = xClient(auth(credentials.grant), ctx.fetcher, Math.max(0, Math.min(MAX_REPORT_REQUESTS, maxRequests)), ctx.now);
   const now = ctx.now();
   interface Outcome { account: AccountRow; plan?: XReportPlan; rows?: CampaignRow[]; error?: unknown; currency: string | null }
   const outcomes: Outcome[] = selected.map(account => {

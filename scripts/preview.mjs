@@ -3,7 +3,7 @@
 // │ LOCAL RUN HARNESS (development and local self-hosting). Never deployed;   │
 // │ nothing in src/ imports it.                                              │
 // └──────────────────────────────────────────────────────────────────────────┘
-// Serves the *built* production Worker (dist/server/index.js) on
+// Serves the *built* production handler (dist/server/handler.js) on
 // http://localhost:<port> (--live: http://127.0.0.1:<port>, behind a one-time
 // sign-in link; see below). It plays the Cloudflare Access edge: for every
 // request it signs a real RS256 Access JWT for one local identity (key
@@ -87,11 +87,11 @@ const gate = options.live ? createPreviewGate(port) : null;
 const origin = gate ? gate.origin : `http://localhost:${port}`;
 
 const clientDir = fileURLToPath(new URL('dist/client/', root));
-const workerUrl = new URL('dist/server/index.js', root);
+const workerUrl = new URL('dist/server/handler.js', root);
 try {
   await stat(workerUrl);
 } catch {
-  console.error('dist/server/index.js is missing. Run `npm run build` first (npm run preview:local does).');
+  console.error('dist/server/handler.js is missing. Run `npm run build` first (npm run preview:local does).');
   process.exit(1);
 }
 

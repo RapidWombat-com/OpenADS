@@ -7,7 +7,7 @@ import type { AccessIdentity } from './lib/access.ts';
 import { routeTree } from './routeTree.gen';
 
 /**
- * On the server, the nonce created by src/worker.ts after Access succeeds (also
+ * On the server, the nonce created by src/handler.ts after Access succeeds (also
  * used in that response's CSP header). TanStack Router stamps it on every inline
  * script it emits and in a csp-nonce meta tag, from which the client router
  * reads it back; the client never invents one.

@@ -21,8 +21,16 @@ export function discard(response: Response): void {
  * streamed) and cancelled with `signal`. Never surfaces the body in errors.
  */
 export async function readJson(
-  response: Response & { body: ReadableStream<Uint8Array> }, maxBytes: number, signal?: AbortSignal,
+  response: Response, maxBytes: number, signal?: AbortSignal,
 ): Promise<unknown> {
+  return readPayload(response, maxBytes, JSON.parse, signal);
+}
+
+export async function readPayload(
+  response: Response, maxBytes: number,
+  parse: (text: string) => unknown, signal?: AbortSignal, onChunk?: (text: string) => unknown,
+): Promise<unknown> {
+  if (!response.body) throw new Error('Empty response');
   const reader = response.body.getReader();
   const cancel = () => { void reader.cancel().catch(() => {}); };
   signal?.addEventListener('abort', cancel, { once: true });
@@ -42,10 +50,16 @@ export async function readJson(
       if (chunk.done) { complete = true; break; }
       bytes += chunk.value.byteLength;
       if (bytes > maxBytes) throw new Error('Response limit');
-      chunks.push(decoder.decode(chunk.value, { stream: true }));
+      const text = decoder.decode(chunk.value, { stream: true });
+      if (onChunk) {
+        const message = onChunk(text);
+        if (message !== undefined) return message;
+      } else {
+        chunks.push(text);
+      }
     }
     chunks.push(decoder.decode());
-    return JSON.parse(chunks.join(''));
+    return parse(chunks.join(''));
   } catch {
     throw new Error('Invalid response');
   } finally {

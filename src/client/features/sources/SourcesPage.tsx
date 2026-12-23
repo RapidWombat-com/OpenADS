@@ -124,7 +124,7 @@ export function SourcesPage() {
     <AppShell title="Sources">
       <div className="mx-auto w-full max-w-5xl space-y-4 p-4 md:p-6">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Connect the ad platforms this workspace reports on. OpenADS reads campaign reports only and keeps provider
+          Connect the ad platforms this workspace reports on. OpenADS supports optional X management and keeps provider
           credentials encrypted on the server.
         </p>
 

@@ -20,13 +20,13 @@ export async function saveXDiscovery(
   const update = previous
     ? db.prepare(`UPDATE connection SET refresh_token_ciphertext = ?, token_key_id = ?, status = 'active',
         accounts_discovered_at = ?, updated_at = ?
-        WHERE id = ? AND workspace_id = ? AND provider = 'x_ads' AND refresh_token_ciphertext = ?
+        WHERE id = ? AND workspace_id = ? AND provider = 'x_ads' AND refresh_token_ciphertext = ? AND x_refresh_until <= ?
           AND (? = 0 OR NOT EXISTS (SELECT 1 FROM connected_account selected
             WHERE selected.workspace_id = connection.workspace_id AND selected.connection_id = connection.id
               AND selected.selected = 1 AND NOT EXISTS (SELECT 1 FROM json_each(?) found
                 WHERE json_extract(found.value, '$.customerId') = selected.customer_id
                   AND json_extract(found.value, '$.eligible') = 1)))`)
-      .bind(grant.ciphertext, grant.keyId, now, now, id, workspaceId, previous.ciphertext, Number(requireSelected), catalog)
+      .bind(grant.ciphertext, grant.keyId, now, now, id, workspaceId, previous.ciphertext, now, Number(requireSelected), catalog)
     : db.prepare(`INSERT INTO connection (id, workspace_id, provider, provider_subject, refresh_token_ciphertext,
         token_key_id, status, created_by_email, accounts_discovered_at, created_at, updated_at)
         VALUES (?, ?, 'x_ads', 'owner-grant', ?, ?, 'active', ?, ?, ?, ?)

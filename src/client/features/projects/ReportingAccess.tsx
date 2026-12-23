@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Copy, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/client/components/ui/button';
@@ -7,7 +7,11 @@ import { Input } from '@/client/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/client/components/ui/dialog';
 import { call } from '@/client/lib/sources';
 import type { Project, ProjectAccount } from '@/client/lib/projects';
-import { validClient, type Grant, type GrantList } from '@/lib/grant-model';
+import { MCP_PATH, validClient, type Grant, type GrantList } from '@/lib/grant-model';
+
+function scopeLabel(mcp: boolean, diagnostics: boolean) {
+  return diagnostics ? 'Reports + MCP + X diagnostics' : mcp ? 'Reports + MCP' : 'Reports only';
+}
 
 const day = 86400000;
 const date = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -63,15 +67,15 @@ export function ReportingAccess({ project, accounts }: { project: Project; accou
       <Button
         size="sm"
         variant="outline"
-        aria-label={'Reporting API for ' + project.name}
+        aria-label={'API & MCP for ' + project.name}
         onClick={() => setOpen(true)}
       >
         <KeyRound aria-hidden />
-        Reporting API
+        API &amp; MCP
       </Button>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Reporting API</DialogTitle>
+          <DialogTitle>API &amp; MCP</DialogTitle>
           <DialogDescription className="break-words">
             {project.name} · Read only · {accounts.length} accounts
           </DialogDescription>
@@ -83,10 +87,12 @@ export function ReportingAccess({ project, accounts }: { project: Project; accou
 }
 
 function Panel({ project, accounts }: { project: Project; accounts: ProjectAccount[] }) {
-  const [step, setStep] = useState<'list' | 'add' | 'review' | 'extend' | 'revoke' | 'rotate'>('list');
+  const cache=useQueryClient();
+  const [step, setStep] = useState<'list' | 'add' | 'review' | 'extend' | 'revoke' | 'remove' | 'rotate'>('list');
   const [target, setTarget] = useState<Grant>();
   const [label, setLabel] = useState('');
   const [client, setClient] = useState('');
+  const [scope, setScope] = useState('reports');
   const [invalid, setInvalid] = useState(false);
   const [expiry, setExpiry] = useState(date(Date.now() + 90 * day));
   const query = useQuery({
@@ -103,7 +109,7 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
       setLabel('');
       setTarget(undefined);
       toast.success('Reporting access updated');
-      await query.refetch();
+      await cache.invalidateQueries({queryKey:['report-grants']});
     },
   });
   if (query.isError)
@@ -113,7 +119,7 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
       </div>
     );
   if (!query.data) return <p role="status">Checking access…</p>;
-  const { mode, grants } = query.data;
+  const { mode, grants, canDelegate, oauthEnabled } = query.data;
   const enabled = mode === 'enabled';
   const base = location.origin + '/api/v1/projects/' + project.id + '/campaigns';
   const test = base + '?start=' + date(Date.now() - 2 * day) + '&end=' + date(Date.now() - 2 * day);
@@ -126,6 +132,7 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
   function start(next: typeof step, grant?: Grant) {
     save.reset();
     setClient('');
+    setScope(grant?.diagnostics && canDelegate ? 'diagnostics' : grant?.mcp ? 'mcp' : 'reports');
     setInvalid(false);
     setTarget(grant);
     setLabel(next === 'rotate' ? grant?.label.slice(0, 48) + ' replacement' : '');
@@ -134,7 +141,7 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
   }
   const access = (
     <p>
-      Includes all current and future ad accounts in <strong>{project.name}</strong>. This client can read reports only.
+      Includes all current and future ad accounts in <strong>{project.name}</strong>. Changes to ads are disabled.
     </p>
   );
   return (
@@ -158,27 +165,45 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
       )}
       {step === 'list' ? (
         <>
-          {!enabled ? (
-            <div className="space-y-2">
-              <strong>{mode === 'off' ? 'Reporting API is off' : 'Check the reporting audience'}</strong>
-              <p>{instructions}</p>
-              <CopyButton value={instructions} label="Copy setup steps" />
-            </div>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong>Reporting clients</strong>
-                <Button size="sm" onClick={() => start('add')}>
-                  Connect client
-                </Button>
-              </div>
-              {!grants.length && (
-                <p className="text-muted-foreground">
-                  No clients yet. Connect a tool to read this project’s campaign reports.
-                </p>
-              )}
-            </>
+          {oauthEnabled && (
+            <section className="space-y-3 rounded-xl border bg-muted/40 p-4">
+              <strong>Connect an AI assistant</strong>
+              <p>Add this URL as a remote MCP server in your AI app. Choose OAuth, then choose one or more projects in the browser.</p>
+              <code className="block break-all">{location.origin}/mcp</code>
+              <CopyButton value={location.origin + '/mcp'} label="Copy MCP URL" />
+              <p className="text-xs text-muted-foreground">Read access lasts 90 days. No API key needed. Only approve a connection you started.</p>
+            </section>
           )}
+          <details open={!oauthEnabled} className="space-y-3">
+            <summary className="cursor-pointer">Advanced · Server integrations</summary>
+            {!enabled ? (
+              <div className="space-y-2">
+                <strong>{mode === 'off' ? 'Reporting API is off' : 'Check the reporting audience'}</strong>
+                <p>{instructions}</p>
+                <CopyButton value={instructions} label="Copy setup steps" />
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong>Server integrations</strong>
+                  <Button size="sm" onClick={() => start('add')}>
+                    Add service token
+                  </Button>
+                </div>
+                {!grants.some(g => !g.oauth) && (
+                  <p className="text-muted-foreground">
+                    No clients yet. Connect a tool to read this project’s campaign reports.
+                  </p>
+                )}
+              </>
+            )}
+            {enabled && grants.some(g => !g.oauth && g.mcp && !g.revoked && g.expires > Date.now()) && <div className="space-y-2 rounded-lg bg-muted p-3">
+              <strong>Service token connection</strong>
+              <p>Use Streamable HTTP and the Cloudflare service token headers.</p>
+              <CopyButton value={location.origin + MCP_PATH} label="Copy service URL" />
+            </div>}
+          </details>
+          {grants.length > 0 && <strong className="block">Project connections</strong>}
           {grants.map((g) => {
             const active = !g.revoked && g.expires > Date.now();
             return (
@@ -190,31 +215,34 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
                       ? 'Revoked'
                       : !active
                         ? 'Expired'
-                        : !enabled
+                        : !(g.oauth ? oauthEnabled : enabled)
                           ? 'Disabled'
+                          : g.pending ? 'Authorization incomplete'
                           : g.expires - Date.now() < 7 * day
                             ? 'Expires within 7 days'
                             : 'Active'}
                   </span>
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  …{g.suffix}.access · OpenADS expiry {new Date(g.expires).toISOString().slice(0, 10)} UTC
+                  {scopeLabel(Boolean(g.mcp), Boolean(g.diagnostics))} · {g.oauth ? 'OAuth' : '…' + g.suffix + '.access'} · OpenADS expiry {new Date(g.expires).toISOString().slice(0, 10)} UTC
                 </div>
-                <p aria-live="polite">{g.last_request ? g.outcome + ' · ' + stamp(g.last_request) : 'Never used'}</p>
-                {g.last_complete && <p>Last complete report · {stamp(g.last_complete)}</p>}
-                {g.outcome === 'partial' && <p>Access verified. Check unavailable platforms in Sources.</p>}
-                {g.outcome === 'empty' && <p>Access verified. Assign ad accounts to see reports.</p>}
+                {Boolean(g.oauth) && <p className="break-words">{g.all_projects ? 'All current and future projects' : 'Shared projects'} · {g.project_names}</p>}
+                <p aria-live="polite">{g.project_count>1 && "Across shared projects · "}{g.last_request ? g.outcome + ' · ' + stamp(g.last_request) : g.mcp ? 'No report or tool calls yet' : 'Never used'}</p>
+                {g.last_complete && <p>Last complete report {g.project_count>1 && 'across this connection'} · {stamp(g.last_complete)}</p>}
+                {g.project_count===1 && g.outcome === 'partial' && <p>Access verified. Check unavailable platforms in Sources.</p>}
+                {g.project_count===1 && g.outcome === 'empty' && <p>Access verified. Assign ad accounts to see reports.</p>}
                 {g.request_id && (
                   <details>
                     <summary>Request ID</summary>
                     {g.request_id}
                   </details>
                 )}
+                {active && !g.oauth && !g.renewable && <p>Only the original X owner can extend this grant. Rotating without X ownership defaults to reports and MCP.</p>}
                 {active && (
                   <div className="flex flex-wrap gap-2">
-                    {enabled && (
+                    {enabled && !g.oauth && (
                       <>
-                        <Button size="sm" variant="outline" onClick={() => start('extend', g)}>
+                        <Button size="sm" variant="outline" disabled={!g.renewable} onClick={() => start('extend', g)}>
                           Extend
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => start('rotate', g)}>
@@ -222,15 +250,16 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
                         </Button>
                       </>
                     )}
+                    {Boolean(g.oauth) && g.project_count>1 && <Button size="sm" variant="outline" onClick={()=>start('remove',g)}>Remove this project</Button>}
                     <Button size="sm" variant="ghost" className="text-destructive" onClick={() => start('revoke', g)}>
-                      Revoke
+                      {g.project_count>1 ? "Revoke all projects" : "Revoke"}
                     </Button>
                   </div>
                 )}
               </section>
             );
           })}
-          {enabled && grants.some((g) => !g.revoked && g.expires > Date.now()) && (
+          {enabled && grants.some((g) => !g.oauth && !g.revoked && g.expires > Date.now()) && (
             <section className="space-y-2">
               <strong>Test from your server</strong>
               <p>
@@ -246,7 +275,7 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
                 </Button>
               </div>
               <details>
-                <summary>Still seeing “Never used”?</summary>Check both headers, the project URL and the Service Auth
+                <summary>No requests yet?</summary>Connecting and listing MCP tools do not count as calls. Run list_projects or request a report. Check both headers, the project URL and the Service Auth
                 policy. Cloudflare may block expired tokens before they reach OpenADS.
               </details>
             </section>
@@ -293,10 +322,19 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
               <p className={invalid ? 'text-destructive' : 'text-muted-foreground'} role="status">
                 Paste only the ID ending in .access. Keep the secret on your server.
               </p>
+              <label className="block">Access
+                <select className="mt-1 block w-full rounded-lg border border-border bg-background p-2" value={scope} onChange={event => setScope(event.target.value)}>
+                  <option value="reports">Reports only</option>
+                  <option value="mcp">Reports + MCP</option>
+                  <option disabled={!canDelegate} value="diagnostics">Reports + MCP + X diagnostics</option>
+                </select>
+              </label>
+              {!canDelegate && <p>Only the admin who connected X via OAuth 2.0 can share pixel and conversion data.</p>}
             </>
           )}
+          {scope === 'diagnostics' && step !== 'remove' && step !== 'revoke' && <p>Pixel and conversion diagnostics include all eligible, selected X accounts in this project, including accounts other admins assign later.</p>}
           {step === 'extend' && <strong>Extend access for {target?.label}</strong>}
-          {step !== 'review' && step !== 'revoke' && (
+          {step !== 'review' && step !== 'remove' && step !== 'revoke' && (
             <>
               <label className="block">
                 OpenADS access expires at 00:00 UTC
@@ -314,15 +352,16 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
           {step === 'review' && (
             <>
               <strong>
-                {label} · until {expiry} UTC
+                {label} · {scopeLabel(scope !== 'reports', scope === 'diagnostics')} · until {expiry} UTC
               </strong>
               {access}
             </>
           )}
+          {step==='remove' && <p>Stop sharing <strong>{project.name}</strong> with {target?.label}? Other shared projects stay connected. New projects will require approval.</p>}
           {step === 'revoke' && (
             <p>
-              Revoke <strong>{target?.label}</strong> for {project.name}? New requests will be denied immediately.
-              Downloaded reports remain with the client. Remove the token in Cloudflare afterwards.
+              Revoke <strong>{target?.label}</strong> for {target?.all_projects ? "all current and future projects" : target?.project_names}? New requests will be denied immediately.
+              Downloaded reports remain with the client. {!target?.oauth && 'Remove the token in Cloudflare afterwards.'}
             </p>
           )}
           <div className="flex justify-end gap-2">
@@ -332,14 +371,14 @@ function Panel({ project, accounts }: { project: Project; accounts: ProjectAccou
             >
               {step === 'review' ? 'Back' : 'Cancel'}
             </Button>
-            {step === 'revoke' ? (
+            {step==='remove' ? <Button variant="destructive" onClick={()=>save.mutate({action:'remove_project',id:target?.id})}>Remove project access</Button> : step === 'revoke' ? (
               <Button variant="destructive" onClick={() => save.mutate({ action: 'revoke', id: target?.id })}>
                 Revoke access
               </Button>
             ) : step === 'review' ? (
               <Button
                 onClick={() =>
-                  save.mutate({ action: 'add', label, client, expires, accounts: accounts.map((a) => a.id) })
+                  save.mutate({ action: 'add', label, client, expires, mcp: scope !== 'reports', diagnostics: scope === 'diagnostics', accounts: accounts.map((a) => a.id) })
                 }
               >
                 Grant read access

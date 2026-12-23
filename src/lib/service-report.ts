@@ -2,7 +2,7 @@ import { reportMode, serviceClient, type AccessConfig } from './access.ts';
 import { json, apiError, methodNotAllowed } from './api.ts';
 import { reportSources } from './app-report.ts';
 import type { AppConfig } from './config.ts';
-import { isRecordId, reportCampaigns, ReportInputError } from './reporting.ts';
+import { isRecordId, reportCampaigns, ReportInputError, sharedCampaign } from './reporting.ts';
 
 export async function serviceReport(request: Request, env: AppConfig & AccessConfig, fetcher: typeof fetch = fetch) {
   const requestId = crypto.randomUUID();
@@ -65,21 +65,7 @@ export async function serviceReport(request: Request, env: AppConfig & AccessCon
       detail,
       accounts: accounts?.map(({ id, currency, timeZone, status }) => ({ id, currency, timeZone, status })),
     }));
-    const campaigns =
-      report.campaigns?.map(
-        ({ id, platform, accountId, name, currency, spendMinor, impressions, clicks, platformConversions, metaActions }) => ({
-          id,
-          platform,
-          accountId,
-          name,
-          currency,
-          spendMinor,
-          impressions,
-          clicks,
-          platformConversions,
-          metaActions,
-        }),
-      ) ?? [];
+    const campaigns = report.campaigns?.map(sharedCampaign) ?? [];
     const status = !sources.length ? 'empty' : report.status;
     await record(status);
     return json(

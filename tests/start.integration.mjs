@@ -1,15 +1,15 @@
+import { oauthFlow } from './helpers/oauth-flow.mjs';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import worker from '../dist/server/index.js';
+import worker from '../dist/server/handler.js';
 import {
   FIXTURE_API_VERSION, FIXTURE_CLIENT_ID, FIXTURE_CLIENT_SECRET, FIXTURE_TOKEN_KEY, fakeGoogle,
 } from './fixtures/google.ts';
 import { FIXTURE_META_APP_ID, FIXTURE_META_APP_SECRET, fakeMeta, META_ACCOUNTS } from './fixtures/meta.ts';
 import { createTestD1 } from './helpers/d1.ts';
 
-// Import and invoke the real production Worker; no listener, credentials or remote requests.
 const ORIGIN = 'https://openads.example.test';
 const access = {
   ACCESS_TEAM_HOSTNAME: 'test-team.cloudflareaccess.com',
@@ -403,7 +403,7 @@ test('built Start dispatch and assets retain Access and reporting contracts', as
       assert.deepEqual(await conversion.json(), { conversion: { value: 'lead', source: 'instance' } });
     });
 
-    await t.test('projects: members read, admins group accounts, reports scope to a project', async () => {
+    await t.test('projects: members read, admins group accounts, reports scope to a project', async projectTest => {
       const full = { ...env, ...providers };
       const memberView = await worker.fetch(request('/api/projects.json', { 'Cf-Access-Jwt-Assertion': memberAssertion }), full, context);
       assert.equal(memberView.status, 200);
@@ -472,8 +472,80 @@ test('built Start dispatch and assets retain Access and reporting contracts', as
       assert.deepEqual(external.sources.map(source=>source.accounts.map(a=>a.id)),scoped.sources.map(source=>source.accounts.map(a=>a.id)));
       assert.equal(external.campaigns.length,scoped.campaigns.length);
       assert.equal(JSON.stringify(external).includes('connectedAccountId'),false);
+      await projectTest.test('MCP OAuth consent, code binding, refresh replay and revocation', () => oauthFlow({worker,context,full,request,postRequest,project,memberAssertion,manage}));
+      await projectTest.test('project MCP requires consent, scopes reports and records only tool metadata', async () => {
+        const path = '/api/v1/projects/mcp';
+        const agent = 'c'.repeat(32)+'.access';
+        const signed = await new SignJWT({sub:'',type:'app',common_name:agent,iat:now,exp:now+300,iss:`https://${access.ACCESS_TEAM_HOSTNAME}`,aud})
+          .setProtectedHeader({alg:'RS256',kid:jwk.kid}).sign(privateKey);
+        const rpc = (method,params={},as=signed,origin=ORIGIN,id=1) =>
+          worker.fetch(postRequest(path,{as,origin,body:{jsonrpc:'2.0',method,params,...(id===null?{}:{id})}}),reporting,context);
+        const invoke = async (name,args={}) => (await rpc('tools/call',{name,arguments:args})).json();
+        assert.equal((await rpc('tools/list',{},assertion)).status,401);
+        assert.equal((await rpc('tools/list',{},machine)).status,403);
+        assert.equal((await rpc('tools/list',{},signed,'https://foreign.example')).status,403);
+        assert.equal((await manage('add',{...grant,client:agent,mcp:true,diagnostics:true})).status,403);
+        const created = await manage('add',{...grant,client:agent,mcp:true});
+        assert.equal(created.status,200);
+        const id=(await created.json()).grants[0].id;
+        assert.equal((await readReport(path,signed)).status,405);
+        const wire=(body,version='2025-11-25')=>worker.fetch(request(path,{
+          'Cf-Access-Jwt-Assertion':signed,'Content-Type':'application/json','MCP-Protocol-Version':version
+        },{method:'POST',body}),reporting,context);
+        assert.equal((await wire('{}','2025-03-26')).status,400);
+        assert.equal((await (await wire('{')).json()).error.code,-32700);
+        assert.equal((await (await wire('[]')).json()).error.code,-32600);
+        const negotiated=await rpc('initialize',{protocolVersion:'2025-03-26'});
+        assert.equal((await negotiated.json()).result.protocolVersion,'2025-11-25');
+        const init = await rpc('initialize',{protocolVersion:'2025-11-25'});
+        assert.equal(init.status, 200);
+        assert.equal(init.headers.get('Content-Security-Policy'), LOCKED);
+        assert.equal((await init.json()).result.protocolVersion,'2025-11-25');
+        assert.equal((await rpc('notifications/initialized',{},signed,ORIGIN,null)).status,202);
+        assert.equal((await (await rpc('tools/list')).json()).result.tools.length,5);
+        assert.equal((await invoke('list_projects')).result.structuredContent.projects[0].id,project);
+        for (const name of ['get_pixel','activate_campaign','create_campaign','tools/call']) {
+          assert.equal((await invoke(name)).error.code,-32602);
+        }
+        const args={start:'2026-11-13',end:'2026-11-19'};
+        assert.equal((await invoke('get_overview',{...args,project:'unassigned'})).result.isError,true);
+        assert.equal((await invoke('list_campaigns',{...args,account_id:'7778889999'})).result.isError,true);
+        const data = async name => (await invoke(name,args)).result.structuredContent;
+        const rows=(await data('list_campaigns')).campaigns;
+        assert.deepEqual(rows.map(({status,...row})=>row),external.campaigns);
+        assert.deepEqual(rows.find(row=>row.id==='201').metaActions,{websiteRegistrations:192,websitePurchases:64});
+        assert.deepEqual(rows.map(row=>row.status),scoped.campaigns.map(row=>row.status??null));
+        assert.deepEqual((await data('get_overview')).totals,scoped.totals);
+        assert.equal((await data('compare_platforms')).sources.length,2);
+        assert.equal((await data('get_source_health')).complete,true);
+        assert.equal(d1.sqlite.prepare('SELECT count(*) AS n FROM mcp_call WHERE grant_id=?').get(id).n,7);
+        assert.equal(d1.sqlite.prepare("SELECT count(*) AS n FROM mcp_call WHERE grant_id=? AND outcome='failed'").get(id).n,2);
+        const seed=d1.sqlite.prepare("INSERT INTO mcp_call VALUES (?,?,'list_projects',?,'ok')");
+        for(let i=0;i<100;i++) seed.run('seed'+i,id,i);
+        d1.sqlite.exec("CREATE TRIGGER audit_error BEFORE UPDATE ON mcp_call BEGIN SELECT RAISE(ABORT,'audit test'); END");
+        try {
+          assert.equal((await invoke('list_projects')).result.structuredContent.projects[0].id,project);
+        } finally {
+          d1.sqlite.exec('DROP TRIGGER audit_error');
+        }
+        assert.equal(d1.sqlite.prepare('SELECT count(*) AS n FROM mcp_call WHERE grant_id=?').get(id).n,100);
+        assert.equal(d1.sqlite.prepare("SELECT count(*) AS n FROM mcp_call WHERE grant_id=? AND outcome='started'").get(id).n,1);
+        const setLimit=d1.sqlite.prepare('UPDATE report_grant SET expires=?,hits=?,bucket=? WHERE id=?');
+        setLimit.run(Date.now()-1000,0,0,id);
+        assert.equal((await rpc('tools/list')).status,403);
+        for (let attempt=0;attempt<2;attempt++) {
+          const minute=Math.floor(Date.now()/60000);
+          setLimit.run(grant.expires,30,minute,id);
+          const limited=await rpc('tools/list');
+          if (minute!==Math.floor(Date.now()/60000) && attempt===0) continue;
+          assert.equal(limited.status,429);
+          break;
+        }
+        assert.equal((await manage('revoke',{id})).status,200);
+        assert.equal((await rpc('tools/list')).status,403);
+      });
       const grantList = await (await manage('list')).json();
-      assert.ok(grantList.grants[0].last_complete);
+      assert.ok(grantList.grants.find(g=>g.id===grantId).last_complete);
       assert.equal(JSON.stringify(grantList).includes(client),false);
       assert.equal((await manage('extend',{id:grantId,expires:grant.expires+86400000})).status,200);
       const deniedMethod = await worker.fetch(postRequest(endpoint,{as:machine}),reporting,context);

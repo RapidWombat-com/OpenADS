@@ -33,4 +33,4 @@ The first command runs TypeScript checks and unit tests. The integration suite i
 
 [OpenAI Ads setup](SELF_HOSTING_OPENAI_ADS.md) is available from v0.2.0 onward.
 
-[Version 0.2.0 release notes and upgrade steps](releases/v0.2.0.md)
+[Version 0.3.0 release notes and upgrade steps](releases/v0.3.0.md)

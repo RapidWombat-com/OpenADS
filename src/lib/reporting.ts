@@ -322,6 +322,18 @@ export async function reportCampaigns(params: URLSearchParams, loaders: ReportSo
   };
 }
 
+export function sharedCampaign({
+  id, platform, accountId, name, currency, spendMinor, impressions, clicks, platformConversions, metaActions,
+}: CampaignRow) {
+  return {
+    id, platform, accountId, name, currency, spendMinor, impressions, clicks, platformConversions,
+    metaActions: metaActions && {
+      websiteRegistrations: metaActions.websiteRegistrations,
+      websitePurchases: metaActions.websitePurchases,
+    },
+  };
+}
+
 export async function campaignsResponse(url: URL, loaders: ReportSources, now = new Date()): Promise<Response> {
   const headers = { 'Cache-Control': 'private, no-store' };
   try {

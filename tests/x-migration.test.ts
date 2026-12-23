@@ -73,3 +73,18 @@ test('0008–0010 preserve Google, Meta and X accounts, project assignments, pen
   assert.deepEqual(rows('pending_connection').map(row => row.id), ['pm']);
   assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
 });
+
+test('0012 keeps pre-existing report grants outside MCP', () => {
+  const { sqlite, rows } = createTestD1(11);
+  sqlite.exec(`
+    INSERT INTO workspace VALUES ('w','Demo',1,10);
+    INSERT INTO project VALUES ('p','w','Demo',10);
+    INSERT INTO report_grant(id,workspace_id,project_id,client_id,label,expires)
+      VALUES('legacy','w','p','client','Reports',1000);
+  `);
+  sqlite.exec(readFileSync(new URL('../migrations/0012_project_mcp.sql', import.meta.url), 'utf8'));
+  assert.equal(rows('report_grant')[0]?.mcp, 0);
+  assert.equal(rows('report_grant')[0]?.x_owner, null);
+  assert.throws(() => sqlite.exec("UPDATE report_grant SET x_owner='admin@example.test'"), /constraint/i);
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+});
